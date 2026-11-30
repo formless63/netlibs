@@ -566,7 +566,11 @@ function RichTextEditorSession({
   const openLink = useCallback((href: string, newTab = false): boolean => {
     const canonical = canonicalizeRichHref(href);
     if (!canonical) return false;
-    const stable = parseRichStableDocumentLink(canonical);
+    // A URL of this application's own documents (a pasted reader URL, "Copy link to block") opens
+    // like the stable link it stands for, rather than as an external page.
+    const stable =
+      parseRichStableDocumentLink(canonical) ??
+      (canonical.startsWith('#') ? null : (resolver.parseDocumentHref?.(canonical) ?? null));
     if (newTab && (stable || canonical.startsWith('/') || canonical.startsWith('#'))) {
       const url = stable ? resolver.documentHref(stable) : canonical;
       if (!url) return false;

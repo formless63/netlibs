@@ -85,6 +85,34 @@ describe('RichTextEditor anchorScroll', () => {
     expect(opened).toEqual([]);
   });
 
+  it('treats a URL of the open document like its stable link', async () => {
+    const navigated: string[] = [];
+    const host = await mount(
+      <RichTextEditor
+        anchorScroll
+        documentId='doc1'
+        initialContent={linkDoc(`${window.location.origin}/docs/doc1#intro`)}
+        onNavigate={(href) => {
+          navigated.push(href);
+          return true;
+        }}
+        onSave={noSave}
+        readOnly
+        resolver={{
+          ...testResolver,
+          parseDocumentHref: (href) => {
+            const url = new URL(href, window.location.origin);
+            if (url.origin !== window.location.origin) return null;
+            return testResolver.parseDocumentHref!(`${url.pathname}${url.hash}`);
+          }
+        }}
+        version={1}
+      />
+    );
+    await clickLink(host);
+    expect(navigated).toEqual([`${window.location.pathname}#intro`]);
+  });
+
   it('opens another document as before', async () => {
     const opened: unknown[] = [];
     const host = await mount(
