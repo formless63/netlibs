@@ -17,3 +17,6 @@ export * from './resource-preview.ts';
 export * from './children-index-format.ts';
 export * from './children-index-sort.ts';
 export * from './lowlight.ts';
+export * from './heading-slug.ts';
+export * from './navigation.ts';
+export * from './text-content.ts';

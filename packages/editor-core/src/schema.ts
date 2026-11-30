@@ -50,7 +50,7 @@ import {
 import { RICH_CODE_BLOCK_DEFAULT_LANGUAGE } from './code-languages.ts';
 import { createRichLowlight } from './lowlight.ts';
 import { RichBlockDragHandle } from './drag-handle.ts';
-import { RichLinkClick } from './link-click.ts';
+import { RichLinkClick, type RichLinkOpener } from './link-click.ts';
 import { RICH_LINK_REL, RichLinkNormalizer } from './link-normalize.ts';
 import {
   formatRichFileSize,
@@ -1674,7 +1674,7 @@ export interface CreateEditorExtensionsOptions {
    * http(s) → new tab) through here; returns whether it opened. `undefined`
    * (validator, revision preview, tests) registers no click plugin.
    */
-  onLinkOpen?: (href: string) => boolean;
+  onLinkOpen?: RichLinkOpener;
   /**
    * One-click open affordance for `link` marks — maps a
    * stored href to its presentation target, or null for a draft/unsafe href
