@@ -22,12 +22,22 @@ const local = {
   '@formless63/editor-renderer': tarball('renderer'),
   '@formless63/editor-react': tarball('react')
 };
+// The editor's previews are the viewer packages, which may be newer than the registry's.
+const viewers = Object.fromEntries(
+  ['viewer-core', 'viewer-pdf', 'viewer-model', 'viewer-ecad', 'viewer-lbx', 'viewer-media', 'viewer-markdown', 'viewers'].map(
+    (name) => {
+      const { version } = JSON.parse(readFileSync(`${root}packages/${name}/package.json`, 'utf8')) as { version: string };
+      return [`@formless63/${name}`, `file:${root}artifacts/formless63-${name}-${version}.tgz`];
+    }
+  )
+);
 await Bun.write(
   join(dir, 'package.json'),
   JSON.stringify({
     private: true,
     type: 'module',
     dependencies: { ...local, react: '19.3.1', 'react-dom': '19.3.1' },
+    overrides: { ...local, ...viewers },
     devDependencies: {
       '@types/react': '19.3.0',
       '@types/react-dom': '19.3.0',
@@ -62,7 +72,9 @@ assert.match(html, /href="\\/d\\/abc"/);
 const { createElement } = await import('react');
 const { renderToString } = await import('react-dom/server');
 const { RichTextEditor } = await import('@formless63/editor-react');
-await import('@formless63/editor-react/viewers');
+const viewers = await import('@formless63/editor-react/viewers');
+assert.match(renderToString(createElement(viewers.RichResourceViewer, { kind: 'kicad', src: '/m/1', title: 'a.kicad_pcb' })), /data-fv-frame="kicad"/);
+assert.equal(viewers.getDefaultRichViewerRegistry().get('lbx')?.key, 'lbx');
 assert.match(renderToString(createElement(RichTextEditor, { documentId: 'a', initialContent: doc, version: 1, onSave: async () => ({ version: 2 }) })), /Loading editor/);
 for (const css of ['@formless63/editor-renderer/styles.css', '@formless63/editor-react/styles.css']) assert.ok(existsSync(fileURLToPath(import.meta.resolve(css))));
 console.log('smoke ok on', process.version);
@@ -91,7 +103,7 @@ await Bun.write(
 import { applyDocumentOperations, openDocument, type DocumentStore, type EditorResolver } from '@formless63/editor-core';
 import { collectDocumentReferences } from '@formless63/editor-core/model';
 import { RichTextEditor, type RichTextEditorHandle } from '@formless63/editor-react';
-import { configurePdfPreview } from '@formless63/editor-react/viewers';
+import { configurePdfPreview, getDefaultRichViewerRegistry, RichResourceViewer } from '@formless63/editor-react/viewers';
 import { RenderDocument, type NodeComponents } from '@formless63/editor-renderer';
 import { createRef } from 'react';
 
@@ -106,7 +118,8 @@ configurePdfPreview({ workerSrc: '/w.mjs' });
 export const ui = (
   <>
     <RenderDocument components={components} document={doc} resolver={resolver} />
-    <RichTextEditor documentId='a' initialContent={doc} onSave={async ({ expectedVersion }) => ({ version: expectedVersion + 1 })} ref={ref} resolver={resolver} version={1} />
+    <RichTextEditor documentId='a' initialContent={doc} onSave={async ({ expectedVersion }) => ({ version: expectedVersion + 1 })} ref={ref} resolver={resolver} version={1} viewerAdapter={{ maxBytes: 1 }} viewerRegistry={getDefaultRichViewerRegistry()} />
+    <RichResourceViewer kind='stl' src='/m/1' title='a.stl' />
   </>
 );
 `

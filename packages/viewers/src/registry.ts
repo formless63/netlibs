@@ -7,9 +7,11 @@ import { gerberDefinition, kicadDefinition } from '@formless63/viewer-ecad/defin
 import { lbxDefinition } from '@formless63/viewer-lbx/definitions';
 import { markdownDefinition } from '@formless63/viewer-markdown/definitions';
 import {
+  audioDefinition,
   htmlDefinition,
   imageDefinition,
   textDefinition,
+  videoDefinition,
 } from '@formless63/viewer-media/definitions';
 import { gltfDefinition, meshDefinition } from '@formless63/viewer-model/definitions';
 import { pdfDefinition } from '@formless63/viewer-pdf/definitions';
@@ -22,6 +24,8 @@ export const defaultViewerDefinitions: readonly ViewerDefinition[] = [
   gerberDefinition,
   lbxDefinition,
   imageDefinition,
+  audioDefinition,
+  videoDefinition,
   markdownDefinition,
   htmlDefinition,
   textDefinition,

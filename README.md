@@ -49,7 +49,7 @@ viewers, a rich-text editor and document utilities. Use one or combine several. 
 | [`editor-core`](packages/editor-core) | Define, validate, convert, edit and version documents | Node, Bun, browser |
 | [`editor-core/model`](packages/editor-core) | The same model without Tiptap or ProseMirror | anywhere |
 | [`editor-renderer`](packages/editor-renderer) | Render documents read-only with React or to HTML | server or client |
-| [`editor-react`](packages/editor-react) | Edit documents in React, with media viewers | browser |
+| [`editor-react`](packages/editor-react) | Edit documents in React, with file previews from the viewers | browser |
 
 The editor packages need no router, database, auth or Tailwind. They use the Tiptap, CodeMirror and Radix
 libraries and share nothing with the domain packages. Guides: [API](docs/editor/api.md),
@@ -73,7 +73,7 @@ libraries and share nothing with the domain packages. Guides: [API](docs/editor/
 | [`viewer-model`](packages/viewer-model) | STL, OBJ, PLY, OFF, 3MF, GLB, glTF | online-3d-viewer, model-viewer |
 | [`viewer-ecad`](packages/viewer-ecad) | KiCad boards and schematics, Gerber, Excellon | KiCanvas, tracespace |
 | [`viewer-lbx`](packages/viewer-lbx) | Brother P-touch labels | bil-lbx |
-| [`viewer-media`](packages/viewer-media) | Images, text, sandboxed HTML | the browser |
+| [`viewer-media`](packages/viewer-media) | Images, audio, video, text, sandboxed HTML | the browser |
 | [`viewer-markdown`](packages/viewer-markdown) | Markdown, optional Mermaid | react-markdown |
 | [`viewers`](packages/viewers) | all of the above | a lazy registry |
 

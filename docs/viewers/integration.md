@@ -98,6 +98,7 @@ parent.
 | `LbxViewer`         | `fonts`, `fallbackColors`, `stockSelector`, `onLabel` |
 | `HtmlViewer`        | `fallbackImage`, `remoteContent`                      |
 | `TextViewer`        | `maxCharacters`, `wrap`                               |
+| `AudioViewer`, `VideoViewer` | none                                         |
 | `MarkdownViewer`    | `codeRenderers`, `transformUrl`                       |
 
 Importing a component from a package root makes it part of that chunk. The
@@ -168,7 +169,9 @@ as attachments or under a `Content-Security-Policy: sandbox`.
   that blocks remote content.
 - SVG renders through `<img>`, so it cannot run script.
 - Markdown shows raw HTML as text and filters link schemes. Mermaid runs with
-  `securityLevel: 'strict'`.
+  `securityLevel: 'strict'`. `SandboxedMermaidDiagram` (from `/mermaid`) goes further for source being
+  typed: it strips scripts, `foreignObject`, handlers and remote links from the SVG and shows it in an
+  empty-sandbox frame under a no-network policy.
 - Open and Download links refuse `javascript:`, `data:` and unknown schemes.
 - LBX archives are refused when implausibly large, and only hex colours and
   host-supplied font stacks reach CSS.

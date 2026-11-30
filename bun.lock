@@ -38,7 +38,6 @@
         "@formless63/editor-renderer": "workspace:*",
         "katex": "0.18.11",
         "mermaid": "12.3.0",
-        "pdfjs-dist": "6.5.438",
         "react": "19.3.1",
         "react-dom": "19.3.1",
       },
@@ -133,7 +132,7 @@
     },
     "packages/editor-core": {
       "name": "@formless63/editor-core",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "@tiptap/core": "3.35.0",
         "@tiptap/extension-code-block": "3.35.0",
@@ -169,7 +168,7 @@
     },
     "packages/editor-react": {
       "name": "@formless63/editor-react",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "dependencies": {
         "@codemirror/commands": "6.11.1",
         "@codemirror/lang-markdown": "6.5.2",
@@ -179,6 +178,8 @@
         "@floating-ui/dom": "1.8.0",
         "@formless63/editor-core": "workspace:*",
         "@formless63/editor-renderer": "workspace:*",
+        "@formless63/viewer-markdown": "workspace:*",
+        "@formless63/viewers": "workspace:*",
         "@lezer/highlight": "1.2.5",
         "@tabler/icons-react": "3.52.0",
         "@tiptap/core": "3.35.0",
@@ -194,18 +195,16 @@
       },
       "peerDependencies": {
         "mermaid": "^12.0.0",
-        "pdfjs-dist": "^6.0.0",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
       },
       "optionalPeers": [
         "mermaid",
-        "pdfjs-dist",
       ],
     },
     "packages/editor-renderer": {
       "name": "@formless63/editor-renderer",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "dependencies": {
         "@formless63/editor-core": "workspace:*",
         "@types/hast": "3.0.5",
@@ -365,7 +364,7 @@
     },
     "packages/viewer-markdown": {
       "name": "@formless63/viewer-markdown",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@formless63/viewer-core": "workspace:*",
         "highlight.js": "^11.12.0",
@@ -383,7 +382,7 @@
     },
     "packages/viewer-media": {
       "name": "@formless63/viewer-media",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@formless63/viewer-core": "workspace:*",
       },
@@ -420,7 +419,7 @@
     },
     "packages/viewers": {
       "name": "@formless63/viewers",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@formless63/viewer-core": "workspace:*",
         "@formless63/viewer-ecad": "workspace:*",

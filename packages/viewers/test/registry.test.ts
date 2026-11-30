@@ -20,6 +20,9 @@ describe('default registry', () => {
     ['README.md', 'markdown'],
     ['page.html', 'html'],
     ['data.csv', 'text'],
+    ['voice.mp3', 'audio'],
+    ['clip.mp4', 'video'],
+    ['clip.webm', 'video'],
   ])('%s -> %s', (name, key) => expect(registry.resolve({ name })?.key).toBe(key));
 
   it('claims nothing it cannot render', () => {
@@ -32,7 +35,8 @@ describe('default registry', () => {
       'a.kicad_pro',
       'a.sch',
       'a.dwg',
-      'a.mp4',
+      'a.mkv',
+      'a.avi',
     ]) {
       expect(registry.resolve({ name }), name).toBeNull();
     }

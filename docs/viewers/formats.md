@@ -22,15 +22,19 @@ automated; Firefox and Safari have not been tested.
 | Gerber stack | component only | Unit and browser, six files | Overlay with per-layer visibility, not a photorealistic board |
 | Brother `.lbx` | `lbx` | Unit (75 tests), browser | See below |
 | PNG, SVG | `image` | Browser | JPEG, GIF, WebP, AVIF and BMP rely on the same `<img>` path |
+| MP3, M4A, AAC, OGG, Opus, WAV, FLAC | `audio` | Browser (WAV) | The browser's player; what plays depends on its codecs |
+| MP4, M4V, WebM, MOV, OGV | `video` | Unit | The browser's player; H.264 needs a browser that ships it |
 | Text: txt, log, csv, tsv, json, xml, yaml, toml, ini | `text` | Browser (csv) | Verbatim. No tables, no highlighting |
 | HTML | `html` | Browser, hostile fixture | Empty sandbox, remote content off |
 | Markdown | `markdown` | Unit and browser | GFM, highlighting, opt-in Mermaid |
+| Mermaid source | component only | Unit | `SandboxedMermaidDiagram`: an empty-sandbox frame, no network |
 
 ## Not supported
 
 Office files (docx, xlsx, pptx), STEP, IGES and other CAD (they need CDN
 WASM), DXF/DWG, `.kicad_mod`, `.kicad_pro`, legacy KiCad `.sch`/`.lib`, ZIP
-archives of Gerbers, audio and video.
+archives of Gerbers. Audio and video get no waveform, poster or captions: they are the browser's own
+players.
 
 ## Limitations worth knowing
 

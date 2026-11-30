@@ -2,5 +2,10 @@
   "extends": "../../tsconfig.editor.base.json",
   "compilerOptions": { "composite": true, "rootDir": "src", "outDir": "dist", "tsBuildInfoFile": "dist/.tsbuildinfo" },
   "include": ["src"],
-  "references": [{ "path": "../editor-core" }, { "path": "../editor-renderer" }]
+  "references": [
+    { "path": "../editor-core" },
+    { "path": "../editor-renderer" },
+    { "path": "../viewer-markdown" },
+    { "path": "../viewers" }
+  ]
 }

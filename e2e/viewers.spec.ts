@@ -61,6 +61,18 @@ for (const via of ['blob', 'buffer', 'auth']) {
   }
 }
 
+test('audio plays through the browser player, from a URL and through the adapter', async ({ page }) => {
+  for (const via of ['url', 'auth']) {
+    const seen = watch(page);
+    const panel = await open(page, 'audio', via);
+    await expectReady(panel);
+    const duration = await panel.locator('audio').evaluate((el) => (el as HTMLAudioElement).duration);
+    expect(duration).toBeGreaterThan(0.2);
+    expect(seen.external).toEqual([]);
+    expect(seen.errors).toEqual([]);
+  }
+});
+
 test('the secure route really is closed without the adapter', async ({ request }) => {
   expect((await request.get('/api/secure/tetra.glb')).status()).toBe(401);
 });

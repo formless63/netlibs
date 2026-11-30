@@ -28,4 +28,28 @@ describe('media viewer boundary', () => {
     expect(richViewerKindForContentType('application/sla')).toBe('stl');
     expect(richViewerKindForContentType('application/vnd.ms-pki.stl')).toBeNull();
   });
+
+  it('previews 3D models, KiCad, Gerber and label files by name', () => {
+    expect(richViewerKindForFilename('bracket.3MF')).toBe('mesh');
+    expect(richViewerKindForFilename('part.obj')).toBe('mesh');
+    expect(richViewerKindForFilename('scan.ply')).toBe('mesh');
+    expect(richViewerKindForFilename('robot.glb')).toBe('gltf');
+    expect(richViewerKindForFilename('main.kicad_pcb')).toBe('kicad');
+    expect(richViewerKindForFilename('main.kicad_sch')).toBe('kicad');
+    expect(richViewerKindForFilename('board-F_Cu.gtl')).toBe('gerber');
+    expect(richViewerKindForFilename('board.drl')).toBe('gerber');
+    expect(richViewerKindForFilename('cable.lbx')).toBe('lbx');
+    for (const name of ['a.step', 'a.kicad_mod', 'a.kicad_pro', 'a.zip', 'a.docx', 'a.sch']) {
+      expect(richViewerKindForFilename(name)).toBeNull();
+    }
+  });
+
+  it('maps specific model types and never a generic one', () => {
+    expect(richViewerKindForContentType('model/gltf-binary')).toBe('gltf');
+    expect(richViewerKindForContentType('model/3mf')).toBe('mesh');
+    expect(richViewerKindForContentType('application/x-kicad-pcb')).toBe('kicad');
+    expect(richViewerKindForContentType('application/octet-stream')).toBeNull();
+    expect(richViewerKindForContentType('application/zip')).toBeNull();
+    expect(richViewerKindForContentType('toString')).toBeNull();
+  });
 });
