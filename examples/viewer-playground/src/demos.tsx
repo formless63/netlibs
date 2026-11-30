@@ -121,6 +121,7 @@ export const DEMOS: readonly Demo[] = [
   frame('text', 'Documents', 'Text and CSV', 'sample.csv', 'Shown verbatim.'),
   frame('image', 'Images', 'PNG', 'gradient.png', 'Fit to frame, with pan and zoom.'),
   frame('svg', 'Images', 'SVG', 'hostile.svg', 'Rendered as an image, so its script never runs.'),
+  frame('audio', 'Media', 'WAV', 'tone.wav', 'The browser’s own player.'),
   frame(
     'stl-ascii',
     '3D models',

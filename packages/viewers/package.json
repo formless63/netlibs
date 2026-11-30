@@ -1,6 +1,6 @@
 {
   "name": "@formless63/viewers",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Every file viewer behind one lazy registry.",
   "keywords": [
     "react",

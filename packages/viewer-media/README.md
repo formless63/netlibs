@@ -1,6 +1,6 @@
 # @formless63/viewer-media
 
-`ImageViewer`, `TextViewer`, `HtmlViewer`.
+`ImageViewer`, `TextViewer`, `HtmlViewer`, `AudioViewer`, `VideoViewer`.
 
 HTML renders in an empty sandbox with remote content off.
 

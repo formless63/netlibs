@@ -11,5 +11,8 @@ const codeRenderers = { mermaid: MermaidDiagram };
 <MarkdownViewer codeRenderers={codeRenderers} source={file} />;
 ```
 
+`SandboxedMermaidDiagram` renders Mermaid source on its own, in an empty-sandbox frame with no network
+access, for source a person is typing or that is not trusted at all.
+
 [Formats and limits](https://github.com/formless63/netlibs/blob/main/docs/viewers/formats.md) ·
 [Integration](https://github.com/formless63/netlibs/blob/main/docs/viewers/integration.md)

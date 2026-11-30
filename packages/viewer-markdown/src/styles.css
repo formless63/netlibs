@@ -93,3 +93,19 @@
 .fv-md :is(.hljs-title, .hljs-section, .hljs-type) {
   color: light-dark(#0550ae, #79c0ff);
 }
+.fv-md-diagram-frame {
+  display: block;
+  width: 100%;
+  height: 20rem;
+  border: 1px solid var(--fv-border, var(--border, light-dark(#dcdce0, #303036)));
+  border-radius: var(--fv-radius, var(--radius, 6px));
+  background: var(--fv-bg, var(--card, var(--background, light-dark(#fff, #111113))));
+}
+.fv-md-diagram-message {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--fv-muted-fg, var(--muted-foreground, light-dark(#63636e, #a0a0ab)));
+}
+.fv-md-diagram-message[data-fv-error] {
+  color: var(--fv-danger, var(--destructive, light-dark(#b91c1c, #f87171)));
+}
