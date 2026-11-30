@@ -94,6 +94,14 @@
         "vite": "^8.3.8",
       },
     },
+    "packages/beszel-client": {
+      "name": "@formless63/beszel-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
     "packages/block-diff": {
       "name": "@formless63/block-diff",
       "version": "0.1.0",
@@ -110,6 +118,14 @@
     "packages/dns-plan": {
       "name": "@formless63/dns-plan",
       "version": "0.2.0",
+    },
+    "packages/dockhand-client": {
+      "name": "@formless63/dockhand-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
+        "zod": "^4.6.0",
+      },
     },
     "packages/domain-intel": {
       "name": "@formless63/domain-intel",
@@ -206,6 +222,14 @@
       "name": "@formless63/file-delivery",
       "version": "0.1.0",
     },
+    "packages/gatus-client": {
+      "name": "@formless63/gatus-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
     "packages/json-redact": {
       "name": "@formless63/json-redact",
       "version": "0.1.0",
@@ -269,6 +293,38 @@
         "@formless63/domain-intel": "workspace:^",
         "@formless63/provider-http": "workspace:^",
         "@formless63/registrar": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
+    "packages/tailscale-client": {
+      "name": "@formless63/tailscale-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
+    "packages/termix-client": {
+      "name": "@formless63/termix-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
+    "packages/unraid-client": {
+      "name": "@formless63/unraid-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
+    "packages/victoriametrics-client": {
+      "name": "@formless63/victoriametrics-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
         "zod": "^4.6.0",
       },
     },
@@ -470,11 +526,15 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
+    "@formless63/beszel-client": ["@formless63/beszel-client@workspace:packages/beszel-client"],
+
     "@formless63/block-diff": ["@formless63/block-diff@workspace:packages/block-diff"],
 
     "@formless63/cloudflare-dns": ["@formless63/cloudflare-dns@workspace:packages/cloudflare-dns"],
 
     "@formless63/dns-plan": ["@formless63/dns-plan@workspace:packages/dns-plan"],
+
+    "@formless63/dockhand-client": ["@formless63/dockhand-client@workspace:packages/dockhand-client"],
 
     "@formless63/domain-intel": ["@formless63/domain-intel@workspace:packages/domain-intel"],
 
@@ -485,6 +545,8 @@
     "@formless63/editor-renderer": ["@formless63/editor-renderer@workspace:packages/editor-renderer"],
 
     "@formless63/file-delivery": ["@formless63/file-delivery@workspace:packages/file-delivery"],
+
+    "@formless63/gatus-client": ["@formless63/gatus-client@workspace:packages/gatus-client"],
 
     "@formless63/json-redact": ["@formless63/json-redact@workspace:packages/json-redact"],
 
@@ -505,6 +567,14 @@
     "@formless63/registrar-namecheap": ["@formless63/registrar-namecheap@workspace:packages/registrar-namecheap"],
 
     "@formless63/registrar-spaceship": ["@formless63/registrar-spaceship@workspace:packages/registrar-spaceship"],
+
+    "@formless63/tailscale-client": ["@formless63/tailscale-client@workspace:packages/tailscale-client"],
+
+    "@formless63/termix-client": ["@formless63/termix-client@workspace:packages/termix-client"],
+
+    "@formless63/unraid-client": ["@formless63/unraid-client@workspace:packages/unraid-client"],
+
+    "@formless63/victoriametrics-client": ["@formless63/victoriametrics-client@workspace:packages/victoriametrics-client"],
 
     "@formless63/viewer-core": ["@formless63/viewer-core@workspace:packages/viewer-core"],
 
