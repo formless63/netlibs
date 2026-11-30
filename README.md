@@ -26,6 +26,15 @@ viewers, a rich-text editor and document utilities. Use one or combine several. 
 | [`dockhand-client`](packages/dockhand-client) | Read Dockhand's Docker environments, containers and stacks, and register environments | zod, `provider-http` |
 | [`termix-client`](packages/termix-client) | Read Termix's SSH hosts and active sessions | zod, `provider-http` |
 
+## Monitoring and servers
+
+| Package | Use it to | Depends on |
+| --- | --- | --- |
+| [`gatus-client`](packages/gatus-client) | Read Gatus endpoint statuses, uptime and response times | zod, `provider-http` |
+| [`beszel-client`](packages/beszel-client) | Read which systems a Beszel hub monitors, and whether they are up | zod, `provider-http` |
+| [`victoriametrics-client`](packages/victoriametrics-client) | Run PromQL against VictoriaMetrics and LogsQL against VictoriaLogs | zod, `provider-http` |
+| [`unraid-client`](packages/unraid-client) | Read an Unraid server's host, array, disks and containers | zod, `provider-http` |
+
 ## Utilities
 
 | Package | Use it to | Depends on |

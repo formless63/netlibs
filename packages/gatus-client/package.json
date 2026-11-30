@@ -1,0 +1,46 @@
+{
+  "name": "@formless63/gatus-client",
+  "version": "0.1.0",
+  "description": "Read-only client for the Gatus status-page API: endpoint statuses, uptime, response times and health.",
+  "keywords": [
+    "gatus",
+    "monitoring",
+    "uptime",
+    "status-page",
+    "self-hosted"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formless63/netlibs.git",
+    "directory": "packages/gatus-client"
+  },
+  "homepage": "https://github.com/formless63/netlibs/tree/main/packages/gatus-client#readme",
+  "bugs": {
+    "url": "https://github.com/formless63/netlibs/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@formless63/provider-http": "workspace:^",
+    "zod": "^4.6.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
