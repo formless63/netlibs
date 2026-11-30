@@ -1,6 +1,8 @@
 export * from './rich-text-editor.tsx';
 export * from './save-state.ts';
 export * from './navigation-guard.ts';
+export * from './anchor-scroll.ts';
+export { EditorSourceView } from './components/editor-source-view.tsx';
 export * from './upload-drop.ts';
 export * from './resource-picker.ts';
 export * from './find-replace.ts';

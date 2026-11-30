@@ -96,6 +96,8 @@ export function buildRichOpenAffordance(spec: RichOpenAffordanceSpec): HTMLAncho
     event.stopPropagation();
     const activate = spec.onActivate;
     if (!activate) return;
+    // A modified click (new tab, new window, download) is the browser's.
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     if (activate(spec.href)) event.preventDefault();
   });
   return anchor;

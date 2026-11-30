@@ -2,7 +2,7 @@
 
 import { BubbleMenu } from '@tiptap/react/menus';
 import type { ComponentProps } from 'react';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 export type EditorFloatingMenuProps = ComponentProps<typeof BubbleMenu>;
 
@@ -23,9 +23,33 @@ export function EditorFloatingMenu({
   appendTo,
   editor,
   ref,
+  shouldShow,
+  getReferencedVirtualElement,
+  options,
   ...props
 }: EditorFloatingMenuProps) {
   const elementRef = useRef<HTMLDivElement | null>(null);
+
+  // `BubbleMenu` dispatches a transaction whenever one of these changes identity. Call sites pass
+  // them inline, and a host that sets state on every transaction would then dispatch again on each
+  // render, until React reports "maximum update depth" once a render does not settle. Stable
+  // identities that read the latest props keep the behaviour without the loop.
+  const shouldShowRef = useRef(shouldShow);
+  shouldShowRef.current = shouldShow;
+  const getElementRef = useRef(getReferencedVirtualElement);
+  getElementRef.current = getReferencedVirtualElement;
+  const hasShouldShow = shouldShow !== undefined && shouldShow !== null;
+  const hasGetElement = getReferencedVirtualElement !== undefined;
+  const stableShouldShow = useCallback<NonNullable<EditorFloatingMenuProps['shouldShow']>>(
+    (input) => shouldShowRef.current?.(input) ?? false,
+    []
+  );
+  const stableGetElement = useCallback<
+    NonNullable<EditorFloatingMenuProps['getReferencedVirtualElement']>
+  >(() => getElementRef.current?.() ?? null, []);
+  const optionsKey = JSON.stringify(options ?? null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed by value
+  const stableOptions = useMemo(() => options, [optionsKey]);
   // `BubbleMenu` assigns the ref inline during its own render (not through
   // React's ref lifecycle), so a fresh callback identity per render is safe
   // and never produces a spurious `null` call.
@@ -54,5 +78,15 @@ export function EditorFloatingMenu({
     return () => cancelAnimationFrame(frame);
   }, [appendTo, editor]);
 
-  return <BubbleMenu appendTo={appendTo} editor={editor} ref={captureElement} {...props} />;
+  return (
+    <BubbleMenu
+      appendTo={appendTo}
+      editor={editor}
+      ref={captureElement}
+      {...(hasShouldShow ? { shouldShow: stableShouldShow } : {})}
+      {...(hasGetElement ? { getReferencedVirtualElement: stableGetElement } : {})}
+      {...(stableOptions === undefined ? {} : { options: stableOptions })}
+      {...props}
+    />
+  );
 }

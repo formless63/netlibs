@@ -3,6 +3,7 @@
 /* eslint-disable react/refs, react/preserve-manual-memoization, react/memo-dependencies, react/no-unstable-nested-components, react/set-state-in-effect, react-hooks/exhaustive-deps */
 
 import {
+  anchorFromHash,
   applyRichLinkUpdate,
   buildRichMarkdownReferenceManifest,
   canonicalizeRichHref,
@@ -127,6 +128,7 @@ import {
   type RichUploadProgressEvent,
   type RichUploadResult
 } from './upload-drop.ts';
+import { useAnchorScroll, type AnchorScrollOptions } from './anchor-scroll.ts';
 import { RichMermaidViewer } from './viewers/mermaid-viewer.tsx';
 import { RichResourceViewer } from './viewers/resource-viewer.tsx';
 
@@ -189,6 +191,18 @@ export interface RichTextEditorProps {
   warnBeforeUnload?: boolean;
   /** Extra view-only extensions. They must not add nodes, marks or attributes. */
   extensions?: Extensions;
+  /**
+   * Scroll to the block or heading the URL fragment names: on mount, on Back and Forward, and for
+   * links to an anchor in this document, which then navigate to `#anchor` (through `onNavigate`
+   * when given) instead of opening the document again. `true` uses `window.location` and history
+   * events only; pass options to follow a host router. Default false.
+   */
+  anchorScroll?: boolean | AnchorScrollOptions;
+  /**
+   * Link and image schemes the Markdown source mode accepts and stores under the canonical name,
+   * e.g. `{ 'old-doc:': 'rich-doc:' }` (see `importMarkdown`'s `schemeAliases`).
+   */
+  markdownSchemeAliases?: Readonly<Record<string, string>>;
   placeholder?: string;
   autosaveDelayMs?: number;
   autosaveMaxIntervalMs?: number;
@@ -403,6 +417,8 @@ function RichTextEditorSession({
   onUnsavedChange,
   warnBeforeUnload = true,
   extensions: extraExtensions,
+  anchorScroll = false,
+  markdownSchemeAliases,
   placeholder,
   ref,
   resources = EMPTY_RESOURCE_OPTIONS,
@@ -545,10 +561,36 @@ function RichTextEditorSession({
     if (handled === undefined ? !onNavigateRef.current : !handled) window.location.assign(href);
   }, []);
 
-  const openLink = useCallback((href: string): boolean => {
+  const anchorScrollEnabled = anchorScroll !== false;
+  const goToAnchorRef = useRef<(anchor: string) => void>(() => {});
+  const openLink = useCallback((href: string, newTab = false): boolean => {
     const canonical = canonicalizeRichHref(href);
     if (!canonical) return false;
-    const stable = parseRichStableDocumentLink(canonical);
+    // A URL of this application's own documents (a pasted reader URL, "Copy link to block") opens
+    // like the stable link it stands for, rather than as an external page.
+    const stable =
+      parseRichStableDocumentLink(canonical) ??
+      (canonical.startsWith('#') ? null : (resolver.parseDocumentHref?.(canonical) ?? null));
+    if (newTab && (stable || canonical.startsWith('/') || canonical.startsWith('#'))) {
+      const url = stable ? resolver.documentHref(stable) : canonical;
+      if (!url) return false;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return true;
+    }
+    if (stable && stable.anchor && anchorScrollEnabled) {
+      // A link into the open document scrolls; it does not open the document again. A host may
+      // show the document under a route of its own, so its resolved URL is compared too.
+      const route = resolver.documentHref({ documentId: stable.documentId, anchor: null });
+      if (stable.documentId === documentId || route === window.location.pathname) {
+        goToAnchorRef.current(stable.anchor);
+        return true;
+      }
+    }
+    if (canonical.startsWith('#') && anchorScrollEnabled) {
+      const anchor = anchorFromHash(canonical);
+      if (anchor !== null) goToAnchorRef.current(anchor);
+      return true;
+    }
     if (stable) {
       if (onOpenDocumentRef.current) {
         onOpenDocumentRef.current(stable);
@@ -654,6 +696,21 @@ function RichTextEditorSession({
       }
     }
   });
+
+  const followAnchor = useAnchorScroll(editor, {
+    ...(typeof anchorScroll === 'object' ? anchorScroll : {}),
+    enabled: anchorScrollEnabled
+  });
+  goToAnchorRef.current = (anchor) => {
+    // A link to the fragment the URL already has adds no history entry, and a router renders
+    // nothing for it: scroll once the click has been handled.
+    if (anchorFromHash(window.location.hash) === anchor) {
+      requestAnimationFrame(() => followAnchor(anchor));
+      return;
+    }
+    const { pathname, search } = window.location;
+    navigate(`${pathname}${search}#${encodeURIComponent(anchor)}`);
+  };
 
   const save = useCallback(async () => {
     if (
@@ -861,7 +918,8 @@ function RichTextEditorSession({
   const commitSourceBuffer = useCallback(async () => {
     if (!editor || sourceReferenceManifestRef.current === null) return false;
     const result = importMarkdown(sourceBuffer, {
-      referenceManifest: sourceReferenceManifestRef.current
+      referenceManifest: sourceReferenceManifestRef.current,
+      ...(markdownSchemeAliases ? { schemeAliases: markdownSchemeAliases } : {})
     });
     if (!result.canCommit) {
       setSourceBlockingFindings(result.findings);
@@ -1155,6 +1213,7 @@ function RichTextEditorSession({
                   <EditorPreview
                     markdown={sourceBuffer}
                     resolver={resolver}
+                    schemeAliases={markdownSchemeAliases}
                     referenceManifest={
                       sourceReferenceManifestRef.current ?? { resources: [], tasks: [] }
                     }
