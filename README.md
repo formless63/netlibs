@@ -18,6 +18,15 @@ viewers, a rich-text editor and document utilities. Use one or combine several. 
 | [`purelymail-client`](packages/purelymail-client) | Manage Purelymail mail domains, and plan their DNS records | zod, `dns-plan`, `provider-http` |
 | [`provider-http`](packages/provider-http) | Write a safe API client of your own | nothing |
 
+## Monitoring and servers
+
+| Package | Use it to | Depends on |
+| --- | --- | --- |
+| [`gatus-client`](packages/gatus-client) | Read Gatus endpoint statuses, uptime and response times | zod, `provider-http` |
+| [`beszel-client`](packages/beszel-client) | Read which systems a Beszel hub monitors, and whether they are up | zod, `provider-http` |
+| [`victoriametrics-client`](packages/victoriametrics-client) | Run PromQL against VictoriaMetrics and LogsQL against VictoriaLogs | zod, `provider-http` |
+| [`unraid-client`](packages/unraid-client) | Read an Unraid server's host, array, disks and containers | zod, `provider-http` |
+
 ## Utilities
 
 | Package | Use it to | Depends on |

@@ -47,6 +47,18 @@
       ],
       "@formless63/registrar/testing": [
         "./packages/registrar/src/testing.ts"
+      ],
+      "@formless63/gatus-client": [
+        "./packages/gatus-client/src/index.ts"
+      ],
+      "@formless63/beszel-client": [
+        "./packages/beszel-client/src/index.ts"
+      ],
+      "@formless63/victoriametrics-client": [
+        "./packages/victoriametrics-client/src/index.ts"
+      ],
+      "@formless63/unraid-client": [
+        "./packages/unraid-client/src/index.ts"
       ]
     }
   },
@@ -63,6 +75,10 @@
     "packages/registrar/test",
     "packages/registrar-namecheap/test",
     "packages/registrar-spaceship/test",
+    "packages/gatus-client/test",
+    "packages/beszel-client/test",
+    "packages/victoriametrics-client/test",
+    "packages/unraid-client/test",
     "scripts/pack.ts",
     "scripts/verify-packages.ts",
     "scripts/build-viewer-css.ts",
