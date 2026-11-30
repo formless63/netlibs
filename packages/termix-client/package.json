@@ -1,0 +1,45 @@
+{
+  "name": "@formless63/termix-client",
+  "version": "0.1.0",
+  "description": "Typed, read-only client for the Termix API: SSH hosts with their status, and active terminal sessions.",
+  "keywords": [
+    "termix",
+    "ssh",
+    "terminal",
+    "self-hosted"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formless63/netlibs.git",
+    "directory": "packages/termix-client"
+  },
+  "homepage": "https://github.com/formless63/netlibs/tree/main/packages/termix-client#readme",
+  "bugs": {
+    "url": "https://github.com/formless63/netlibs/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@formless63/provider-http": "workspace:^",
+    "zod": "^4.6.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
