@@ -111,6 +111,14 @@
       "name": "@formless63/dns-plan",
       "version": "0.2.0",
     },
+    "packages/dockhand-client": {
+      "name": "@formless63/dockhand-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
     "packages/domain-intel": {
       "name": "@formless63/domain-intel",
       "version": "0.1.0",
@@ -269,6 +277,22 @@
         "@formless63/domain-intel": "workspace:^",
         "@formless63/provider-http": "workspace:^",
         "@formless63/registrar": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
+    "packages/tailscale-client": {
+      "name": "@formless63/tailscale-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
+    "packages/termix-client": {
+      "name": "@formless63/termix-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
         "zod": "^4.6.0",
       },
     },
@@ -476,6 +500,8 @@
 
     "@formless63/dns-plan": ["@formless63/dns-plan@workspace:packages/dns-plan"],
 
+    "@formless63/dockhand-client": ["@formless63/dockhand-client@workspace:packages/dockhand-client"],
+
     "@formless63/domain-intel": ["@formless63/domain-intel@workspace:packages/domain-intel"],
 
     "@formless63/editor-core": ["@formless63/editor-core@workspace:packages/editor-core"],
@@ -505,6 +531,10 @@
     "@formless63/registrar-namecheap": ["@formless63/registrar-namecheap@workspace:packages/registrar-namecheap"],
 
     "@formless63/registrar-spaceship": ["@formless63/registrar-spaceship@workspace:packages/registrar-spaceship"],
+
+    "@formless63/tailscale-client": ["@formless63/tailscale-client@workspace:packages/tailscale-client"],
+
+    "@formless63/termix-client": ["@formless63/termix-client@workspace:packages/termix-client"],
 
     "@formless63/viewer-core": ["@formless63/viewer-core@workspace:packages/viewer-core"],
 

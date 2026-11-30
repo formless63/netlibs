@@ -18,6 +18,14 @@ viewers, a rich-text editor and document utilities. Use one or combine several. 
 | [`purelymail-client`](packages/purelymail-client) | Manage Purelymail mail domains, and plan their DNS records | zod, `dns-plan`, `provider-http` |
 | [`provider-http`](packages/provider-http) | Write a safe API client of your own | nothing |
 
+## Hosts and access
+
+| Package | Use it to | Depends on |
+| --- | --- | --- |
+| [`tailscale-client`](packages/tailscale-client) | List the devices in a Tailscale tailnet | zod, `provider-http` |
+| [`dockhand-client`](packages/dockhand-client) | Read Dockhand's Docker environments, containers and stacks, and register environments | zod, `provider-http` |
+| [`termix-client`](packages/termix-client) | Read Termix's SSH hosts and active sessions | zod, `provider-http` |
+
 ## Utilities
 
 | Package | Use it to | Depends on |

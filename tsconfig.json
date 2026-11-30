@@ -45,6 +45,15 @@
       "@formless63/purelymail-client": [
         "./packages/purelymail-client/src/index.ts"
       ],
+      "@formless63/tailscale-client": [
+        "./packages/tailscale-client/src/index.ts"
+      ],
+      "@formless63/dockhand-client": [
+        "./packages/dockhand-client/src/index.ts"
+      ],
+      "@formless63/termix-client": [
+        "./packages/termix-client/src/index.ts"
+      ],
       "@formless63/registrar/testing": [
         "./packages/registrar/src/testing.ts"
       ]
@@ -63,6 +72,9 @@
     "packages/registrar/test",
     "packages/registrar-namecheap/test",
     "packages/registrar-spaceship/test",
+    "packages/tailscale-client/test",
+    "packages/dockhand-client/test",
+    "packages/termix-client/test",
     "scripts/pack.ts",
     "scripts/verify-packages.ts",
     "scripts/build-viewer-css.ts",
