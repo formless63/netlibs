@@ -2,6 +2,9 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model';
 import type { EditorView } from '@tiptap/pm/view';
 
 import { markdownHeadingSlug, slugifyHeading } from './heading-slug.ts';
+import { anchorFromHash } from './navigation.ts';
+
+export { anchorFromHash };
 
 /**
  * Finds the block a URL fragment names in a mounted editor.
@@ -10,17 +13,6 @@ import { markdownHeadingSlug, slugifyHeading } from './heading-slug.ts';
  * so out of the clipboard and the Markdown source), an anchor cannot match an element of another
  * editor on the page, and a node view that re-renders its DOM needs no bookkeeping.
  */
-
-/** The anchor a URL fragment names, or null for none. Malformed escapes are taken literally. */
-export function anchorFromHash(hash: string): string | null {
-  const raw = hash.startsWith('#') ? hash.slice(1) : hash;
-  if (!raw) return null;
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-}
 
 /**
  * Position of the block an anchor names, or null. A `blockId` or a heading's explicit `anchorId`
