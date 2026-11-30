@@ -17,6 +17,8 @@ export interface EditorPreviewProps {
   /** Metadata for the references already in the document, captured on entering source mode. */
   referenceManifest: RichMarkdownImportOptions['referenceManifest'];
   resolver: EditorResolver;
+  /** See `importMarkdown`'s `schemeAliases`. */
+  schemeAliases?: RichMarkdownImportOptions['schemeAliases'];
   /** Idle delay after the last keystroke before the buffer is reconverted. */
   debounceMs?: number;
   className?: string;
@@ -75,20 +77,21 @@ export function EditorPreview({
   markdown,
   referenceManifest,
   resolver,
+  schemeAliases,
   debounceMs = 500,
   className
 }: EditorPreviewProps): JSX.Element {
   const [conversion, setConversion] = useState<RichPreviewConversion>(() =>
-    computeRichPreviewConversion(markdown, { referenceManifest })
+    computeRichPreviewConversion(markdown, { referenceManifest, schemeAliases })
   );
 
   useEffect(() => {
     const timer = setTimeout(
-      () => setConversion(computeRichPreviewConversion(markdown, { referenceManifest })),
+      () => setConversion(computeRichPreviewConversion(markdown, { referenceManifest, schemeAliases })),
       debounceMs
     );
     return () => clearTimeout(timer);
-  }, [markdown, referenceManifest, debounceMs]);
+  }, [markdown, referenceManifest, schemeAliases, debounceMs]);
 
   return (
     <div className={cn('ce:flex ce:h-full ce:flex-col ce:overflow-hidden', className)} data-rich-preview=''>

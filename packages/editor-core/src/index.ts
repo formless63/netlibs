@@ -18,6 +18,7 @@ export * from './table-grips.ts';
 export * from './task-promote.ts';
 export * from './open-affordance.ts';
 export * from './link-click.ts';
+export * from './anchor-target.ts';
 export * from './link-edit.ts';
 export * from './link-normalize.ts';
 export * from './image-fallback.ts';

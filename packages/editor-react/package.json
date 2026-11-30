@@ -1,6 +1,6 @@
 {
   "name": "@formless63/editor-react",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "A Tiptap-based rich-text editor component with media viewers.",
   "type": "module",
   "license": "MIT",

@@ -1,7 +1,8 @@
-import type { RichTextEditorHandle } from '@formless63/editor-react';
+import { navigationStaysOnPage } from '@formless63/editor-core/model';
+import type { AnchorScrollOptions, RichTextEditorHandle } from '@formless63/editor-react';
 import editorCss from '@formless63/editor-react/styles.css?url';
 import { ClientOnly, createFileRoute, Link, useBlocker, useRouter } from '@tanstack/react-router';
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 
 import { readDocument, saveDocument } from '../documents.functions.ts';
 import { resolver } from '../resolver.ts';
@@ -26,8 +27,19 @@ function EditPage() {
   const router = useRouter();
   const editor = useRef<RichTextEditorHandle>(null);
   const [unsaved, setUnsaved] = useState(false);
+  // Block and heading links: scroll on cold load, in-page links and Back/Forward.
+  const anchorScroll = useMemo<AnchorScrollOptions>(
+    () => ({
+      getHash: () => router.latestLocation.hash,
+      entryKey: () => router.latestLocation.state.__TSR_key ?? router.latestLocation.href,
+      subscribe: (onNavigated) =>
+        router.subscribe('onRendered', ({ toLocation }) => onNavigated(toLocation.hash))
+    }),
+    [router]
+  );
   const blocker = useBlocker({
-    shouldBlockFn: () => unsaved,
+    // A fragment-only navigation keeps the editor mounted, so there is nothing to lose.
+    shouldBlockFn: ({ current, next }) => unsaved && !navigationStaysOnPage(current, next),
     enableBeforeUnload: false, // the editor already warns on tab close
     withResolver: true
   });
@@ -54,6 +66,7 @@ function EditPage() {
       <ClientOnly fallback={<p>Loading editor…</p>}>
         <Suspense fallback={<p>Loading editor…</p>}>
           <RichTextEditor
+            anchorScroll={anchorScroll}
             documentId={id}
             initialContent={JSON.parse(content) as unknown}
             onNavigate={(href) => void router.navigate({ href })}

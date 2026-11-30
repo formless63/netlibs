@@ -20,9 +20,14 @@
 .rich-content h5,
 .rich-content h6 {
   margin-block: 1.4em 0.5em;
-  scroll-margin-top: 5rem;
   font-weight: 650;
   line-height: 1.25;
+}
+
+/* Keeps the target of a block or heading link clear of a sticky header. */
+.rich-content
+  :is(h1, h2, h3, h4, h5, h6, p, ul, ol, li, blockquote, pre, table, tr, hr, aside, div, figure) {
+  scroll-margin-top: var(--rich-anchor-offset, 5rem);
 }
 
 .rich-content h1 {

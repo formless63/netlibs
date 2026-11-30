@@ -21,6 +21,7 @@ import {
   parseRichStableDocumentLink,
   resourceKindLabel,
   SAFE_ANCHOR_PATTERN,
+  slugifyHeading,
   sortChildrenIndexRows,
   type RichCalloutKind,
   type RichChildrenIndexNodeRow,
@@ -112,15 +113,7 @@ function plainText(node: EditorNode): string {
   return (node.content ?? []).map(plainText).join('');
 }
 
-export function slugifyHeading(value: string): string {
-  const slug = value
-    .normalize('NFKD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return /^[a-z]/.test(slug) ? slug : `section${slug ? `-${slug}` : ''}`;
-}
+export { slugifyHeading };
 
 export interface TableOfContentsEntry {
   id: string;

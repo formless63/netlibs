@@ -83,12 +83,43 @@ import '@formless63/editor-react/styles.css'; // includes the renderer's styles
   `hasUnsavedChanges()`, `getContent()`, `focus()` and `getEditor()`.
 - **Optional:** `documents`, `resources`, `tasks` (pickers), `childDocuments`, `onCreateComment`,
   `onOpenDocument`, `onNavigate`, `readOnly`, `extensions` (view-only Tiptap extensions).
+- **Block and heading links:** `anchorScroll` scrolls to the block or heading the URL fragment
+  names (see below).
 - **Viewers:** Mermaid works when `mermaid` is installed. For inline PDFs, call
   `configurePdfPreview({ workerSrc })` once; otherwise PDFs show open/download links.
 - **Theme:** every color reads a shadcn-style variable when present (`--primary`, …) and can be overridden
   with `--rich-*`. Dark defaults apply under `.dark` or `[data-theme='dark']`.
 
 The editor never loads content it cannot represent; it shows an error instead of overwriting it.
+
+## Links to blocks and headings
+
+A link's anchor is a block id, a heading's `{#anchor}`, its Markdown slug (`## Back up & restore` is
+`#back-up--restore`, repeats `-1`, `-2`…) or the id `RenderDocument` gives it (`slugifyHeading`).
+Block ids are never in the DOM, so a router's hash scrolling cannot find them. With `anchorScroll`,
+the editor finds the target in its own state on mount, on Back and Forward, and on a typed fragment,
+and holds it in place while images above it load. A link to an anchor in the open document navigates
+to `#anchor` (through `onNavigate`) instead of opening the document again; Ctrl/Cmd-click opens a new
+tab. To follow a router, pass options:
+
+```tsx
+import { navigationStaysOnPage } from '@formless63/editor-core/model';
+
+<RichTextEditor
+  anchorScroll={{
+    getHash: () => router.latestLocation.hash,
+    entryKey: () => router.latestLocation.state.__TSR_key ?? router.latestLocation.href,
+    subscribe: (onNavigated) =>
+      router.subscribe('onRendered', ({ toLocation }) => onNavigated(toLocation.hash))
+  }}
+  ...
+/>
+// and in useBlocker: shouldBlockFn: ({ current, next }) => unsaved && !navigationStaysOnPage(current, next)
+```
+
+For other Tiptap editors, `useAnchorScroll(editor, options)` and `holdAnchorTarget(editor, anchor)`
+(editor-react) and `findAnchorPosition`, `scrollToAnchor` and `anchorFromHash` (editor-core) are the
+pieces. Targets get `scroll-margin-top: var(--rich-anchor-offset, 5rem)`.
 
 ## Markdown
 
@@ -98,9 +129,13 @@ const markdown = serializeMarkdown(document);
 ```
 
 Import never throws. `canCommit: false` means something would be lost or unsafe; `findings` says what.
+`schemeAliases: { 'old-doc:': 'rich-doc:' }` accepts link and image destinations written with another
+scheme name and stores the canonical one; text and code are left alone. `RichTextEditor` takes the same
+map as `markdownSchemeAliases` for its source mode.
 `detectRichMarkdownFidelityFlags(doc)` lists what Markdown cannot hold before you convert.
 `textToDocument` / `documentToText` are a smaller, dependency-free dialect in which every newline is a
-line break: convenient for short generated notes.
+line break: convenient for short generated notes. They are also exported from `/model`, so a server
+can use them without loading Tiptap.
 
 ## Programmatic edits
 

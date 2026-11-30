@@ -64,6 +64,28 @@ export interface RichMarkdownImportOptions {
     }>;
     tasks?: Array<{ taskId: string; fallbackTitle: string }>;
   };
+  /**
+   * Link and image destinations to accept under another scheme name and store under the canonical
+   * one, e.g. `{ 'old-doc:': 'rich-doc:' }` for Markdown written before an application adopted
+   * these packages. Matched by prefix, in order; only link, image and definition destinations are
+   * rewritten, never text or code.
+   */
+  schemeAliases?: Readonly<Record<string, string>>;
+}
+
+function applySchemeAliases(node: MdNode, aliases: Readonly<Record<string, string>>): void {
+  if (
+    (node.type === 'link' || node.type === 'image' || node.type === 'definition') &&
+    typeof node.url === 'string'
+  ) {
+    for (const [from, to] of Object.entries(aliases)) {
+      if (node.url.startsWith(from)) {
+        node.url = to + node.url.slice(from.length);
+        break;
+      }
+    }
+  }
+  for (const child of (node.children ?? []) as MdNode[]) applySchemeAliases(child, aliases);
 }
 
 const CALLOUT_ALIASES: Record<string, RichCalloutKind> = {
@@ -1060,6 +1082,7 @@ export function importMarkdown(
   currentMathRuns = [];
   const inspected = inspectOutlineContainers(markdown, findings);
   const tree = parseMarkdown(inspected);
+  if (options.schemeAliases) applySchemeAliases(tree, options.schemeAliases);
   // See `currentImportOptions`'s doc comment — synchronous conversion, so the
   // module-scope set/clear can never interleave across calls.
   currentImportOptions = options;
