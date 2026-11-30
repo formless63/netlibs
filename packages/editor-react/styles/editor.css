@@ -665,3 +665,32 @@
   top: -1.1rem;
   left: -1.1rem;
 }
+
+/*
+ * File previews are @formless63/viewers frames. Give their chrome the editor's theme.
+ */
+.rich-editor :where(.fv-root, .fv-frame),
+.rich-content :where(.fv-root, .fv-frame) {
+  --fv-bg: var(--rich-card);
+  --fv-fg: var(--rich-card-foreground);
+  --fv-muted: var(--rich-muted);
+  --fv-muted-fg: var(--rich-muted-foreground);
+  --fv-border: var(--rich-border);
+  --fv-accent: var(--rich-primary);
+  --fv-danger: var(--rich-destructive-ink);
+  --fv-ring: var(--rich-ring);
+  --fv-radius: var(--rich-radius-md);
+}
+
+.rich-editor .fv-md-diagram-frame {
+  border-color: var(--rich-border);
+  background: var(--rich-card);
+}
+
+.rich-editor .fv-md-diagram-message {
+  color: var(--rich-muted-foreground);
+}
+
+.rich-editor .fv-md-diagram-message[data-fv-error] {
+  color: var(--rich-destructive-ink);
+}

@@ -1,3 +1,7 @@
+/*
+ * Deprecated. A standalone STL parser left from the editor's own STL preview. Previews now render
+ * through `@formless63/viewer-model`, which does not use it. Kept for hosts that call it.
+ */
 export const RICH_STL_MAX_BYTES = 20 * 1024 * 1024;
 export const RICH_STL_MAX_TRIANGLES = 200_000;
 
@@ -153,6 +157,7 @@ function parseAsciiStl(bytes: Uint8Array): RichStlMesh {
   };
 }
 
+/** @deprecated See the module note. */
 export function parseRichStl(input: ArrayBuffer | Uint8Array): RichStlMesh {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   if (bytes.byteLength === 0) throw stlError('The STL file is empty.');

@@ -11,7 +11,10 @@
   inside a colored callout therefore cannot be saved from source mode. Programs should prefer operations over
   whole-document Markdown.
 - **Tables** have no merged cells or cell alignment.
-- **PDF and STL** previews are client-side only; the renderer emits a file card unless overridden.
+- **File previews** other than images, audio and video are client-side only; the renderer emits a file card
+  for them unless overridden (`components.resourceCard`, for example with `RichResourceViewer`). A preview
+  is chosen by file name, so a card titled without an extension stays a card. Each 3D preview holds a WebGL
+  context and browsers allow about 16, so a document with many should show some as cards.
 - **Uploads** are sequential with no cancellation. Pasted remote images are not fetched.
 - **Comments** are anchors only; threads belong to the host.
 - **Trailing paragraph.** Tiptap adds an empty final paragraph after some blocks on first interaction, which
@@ -35,4 +38,6 @@ Exact-pinned to the latest stable releases, except:
   nothing needed here and were not used.
 
 Keep all `@tiptap/*` on one version and one copy of ProseMirror; two copies break decorations at run time.
-Optional peers: `mermaid`, `pdfjs-dist`.
+Optional peer: `mermaid`. `pdfjs-dist` is no longer a peer. Previews depend on
+`@formless63/viewers`, whose engines (pdf.js, three.js, KiCanvas, tracespace) are installed with it and load
+only when a file of their kind is shown.

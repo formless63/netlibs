@@ -19,7 +19,9 @@ types on the public surface to save one header and an envelope.
 
 The editor packages are separate: `editor-renderer` and `editor-react` depend on `editor-core`, and nothing
 else here depends on them. Public pages can use `editor-core/model` and `editor-renderer` without loading
-Tiptap or ProseMirror; `verify:packages` checks that.
+Tiptap or ProseMirror; `verify:packages` checks that. `editor-react` previews files with the viewers (through
+`viewers` and `viewer-markdown`) and has no viewer of its own; `editor-core` only decides which file names get a
+preview, so it stays free of React.
 
 The viewers are separate too. One package per engine weight: installing a PDF viewer does not install a 3D
 engine. Format definitions live at a `/definitions` entry that imports no viewer code, and engines load in

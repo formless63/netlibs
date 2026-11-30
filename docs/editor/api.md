@@ -85,8 +85,21 @@ import '@formless63/editor-react/styles.css'; // includes the renderer's styles
   `onOpenDocument`, `onNavigate`, `readOnly`, `extensions` (view-only Tiptap extensions).
 - **Block and heading links:** `anchorScroll` scrolls to the block or heading the URL fragment
   names (see below).
-- **Viewers:** Mermaid works when `mermaid` is installed. For inline PDFs, call
-  `configurePdfPreview({ workerSrc })` once; otherwise PDFs show open/download links.
+- **Previews:** a file card whose name has a viewer (`richViewerKindForFilename`: images, PDF, audio,
+  video, STL/OBJ/PLY/OFF/3MF, GLB/glTF, `.kicad_pcb`/`.kicad_sch`, Gerber and drill layers, `.lbx`) can show
+  a preview, rendered by `@formless63/viewers` when it nears the viewport. Files over 50 MB wait for a click
+  (`previewSizeGuardBytes`). `viewerAdapter` sets how they are read (an authenticated `fetch`, a hard
+  `maxBytes`, open and download links) and `viewerRegistry` replaces the viewers, for example to force
+  pdf.js over the browser's PDF viewer. PDFs need no setup: `@formless63/viewer-pdf` bundles pdf.js and its
+  worker; for its fonts and CMaps run `bunx viewer-pdf-assets public/pdfjs` and call
+  `configurePdf({ assetBaseUrl: '/pdfjs/' })` from that package. `RichResourceViewer` is the same preview
+  outside the editor. Mermaid works when `mermaid` is installed.
+- **Deprecated:** `configurePdfPreview`, `getPdfPreviewConfig` and `loadRichPdfjs` no longer affect
+  previews (a host's pdf.js worker is not forwarded: pdf.js refuses a worker of another version), and
+  `loadRichPdfjs` needs the `load` option because the editor no longer imports `pdfjs-dist`.
+  `RichPdfViewer` is `RichResourceViewer` with `kind='pdf'`. `RICH_MERMAID_CONFIG` and
+  `buildRichMermaidSandboxDocument` are `@formless63/viewer-markdown/mermaid`'s `SANDBOXED_MERMAID_CONFIG`
+  and `buildMermaidSandboxDocument`. `parseRichStl` is no longer used by any preview.
 - **Theme:** every color reads a shadcn-style variable when present (`--primary`, …) and can be overridden
   with `--rich-*`. Dark defaults apply under `.dark` or `[data-theme='dark']`.
 

@@ -1,7 +1,7 @@
 {
   "name": "@formless63/editor-react",
-  "version": "0.2.0",
-  "description": "A Tiptap-based rich-text editor component with media viewers.",
+  "version": "0.3.0",
+  "description": "A Tiptap-based rich-text editor component with file previews for PDF, images, audio, video, 3D models, KiCad, Gerber and label files.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -37,6 +37,8 @@
   "dependencies": {
     "@formless63/editor-core": "workspace:*",
     "@formless63/editor-renderer": "workspace:*",
+    "@formless63/viewer-markdown": "workspace:*",
+    "@formless63/viewers": "workspace:*",
     "@codemirror/commands": "6.11.1",
     "@codemirror/lang-markdown": "6.5.2",
     "@codemirror/language": "6.13.1",
@@ -58,15 +60,11 @@
   },
   "peerDependencies": {
     "mermaid": "^12.0.0",
-    "pdfjs-dist": "^6.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
   "peerDependenciesMeta": {
     "mermaid": {
-      "optional": true
-    },
-    "pdfjs-dist": {
       "optional": true
     }
   },

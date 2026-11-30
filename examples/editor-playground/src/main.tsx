@@ -2,15 +2,12 @@ import '@formless63/editor-react/styles.css';
 import 'katex/dist/katex.min.css';
 
 import { serializeMarkdown, type EditorDocument, type EditorResolver } from '@formless63/editor-core';
-import { configurePdfPreview, RichMermaidViewer, RichTextEditor } from '@formless63/editor-react';
+import { RichMermaidViewer, RichTextEditor } from '@formless63/editor-react';
 import { RenderDocument } from '@formless63/editor-renderer';
-import pdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { SAMPLES } from './documents.ts';
-
-configurePdfPreview({ workerSrc: pdfWorker });
 
 const uploads = new Map<string, string>();
 

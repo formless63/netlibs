@@ -131,6 +131,7 @@ import {
 import { useAnchorScroll, type AnchorScrollOptions } from './anchor-scroll.ts';
 import { RichMermaidViewer } from './viewers/mermaid-viewer.tsx';
 import { RichResourceViewer } from './viewers/resource-viewer.tsx';
+import type { ViewerAdapter, ViewerRegistry } from '@formless63/viewers';
 
 
 export interface RichTextEditorDocumentOption {
@@ -198,6 +199,18 @@ export interface RichTextEditorProps {
    * events only; pass options to follow a host router. Default false.
    */
   anchorScroll?: boolean | AnchorScrollOptions;
+  /**
+   * Viewers for file previews. Default: every viewer in `@formless63/viewers` (PDF, images,
+   * audio, video, 3D models, KiCad, Gerber and drill files, Brother labels). Read at mount.
+   */
+  viewerRegistry?: ViewerRegistry;
+  /**
+   * How previews read files: an authenticated `fetch`, a byte ceiling (`maxBytes`), open and
+   * download links. Default: plain same-origin requests to the resolver's URLs. Read at mount.
+   */
+  viewerAdapter?: ViewerAdapter;
+  /** Previews of files larger than this wait for a click. `null` never waits. Default 50 MB. */
+  previewSizeGuardBytes?: number | null;
   /**
    * Link and image schemes the Markdown source mode accepts and stores under the canonical name,
    * e.g. `{ 'old-doc:': 'rich-doc:' }` (see `importMarkdown`'s `schemeAliases`).
@@ -418,6 +431,9 @@ function RichTextEditorSession({
   warnBeforeUnload = true,
   extensions: extraExtensions,
   anchorScroll = false,
+  viewerRegistry,
+  viewerAdapter,
+  previewSizeGuardBytes,
   markdownSchemeAliases,
   placeholder,
   ref,
@@ -634,8 +650,12 @@ function RichTextEditorSession({
           const root = createRoot(slot);
           root.render(
             <RichResourceViewer
+              adapter={viewerAdapter}
+              fill={slot.classList.contains('rich-file-preview-slot--fixed')}
               kind={props.viewerKey}
+              registry={viewerRegistry}
               sizeBytes={props.sizeBytes}
+              sizeGuardBytes={previewSizeGuardBytes}
               src={props.src}
               title={props.title}
             />
