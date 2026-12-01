@@ -41,6 +41,7 @@ viewers, a rich-text editor and document utilities. Use one or combine several. 
 | --- | --- | --- |
 | [`json-redact`](packages/json-redact) | Redact secret-named keys before logging or storing JSON | nothing |
 | [`recurring-costs`](packages/recurring-costs) | Total recurring prices exactly and project renewal dates | nothing |
+| [`fax`](packages/fax) | Prepare validated outbound fax requests for interchangeable transports (experimental, private) | nothing |
 
 ## Rich text
 

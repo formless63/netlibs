@@ -1,0 +1,26 @@
+{
+  "name": "@formless63/fax",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Provider-neutral outbound fax requests, validation, and transport contract.",
+  "keywords": ["fax", "telephony", "documents", "adapter"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formless63/netlibs.git",
+    "directory": "packages/fax"
+  },
+  "homepage": "https://github.com/formless63/netlibs/tree/main/packages/fax#readme",
+  "bugs": { "url": "https://github.com/formless63/netlibs/issues" },
+  "type": "module",
+  "sideEffects": false,
+  "engines": { "node": ">=22" },
+  "files": ["dist", "README.md", "LICENSE"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  }
+}
