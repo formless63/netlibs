@@ -1,7 +1,7 @@
 {
   "name": "@formless63/ami-asterisk",
   "version": "0.1.0",
-  "private": true,
+  "publishConfig": { "access": "public" },
   "description": "Minimal secure Asterisk Manager Interface TCP client.",
   "keywords": ["asterisk", "ami", "telephony", "pbx"],
   "license": "MIT",

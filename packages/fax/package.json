@@ -1,7 +1,7 @@
 {
   "name": "@formless63/fax",
   "version": "0.1.0",
-  "private": true,
+  "publishConfig": { "access": "public" },
   "description": "Provider-neutral outbound fax requests, validation, and transport contract.",
   "keywords": ["fax", "telephony", "documents", "adapter"],
   "license": "MIT",

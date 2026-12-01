@@ -4,7 +4,7 @@ A provider-neutral outbound fax contract and document preparation toolkit for
 Node, Bun and browser applications. The root import validates destinations,
 documents and cover metadata without loading a PDF parser or native tools.
 
-**Status:** experimental. The package is private until a real transmission backend has passed an end-to-end test.
+**Status:** experimental. Real fax transmission has yet to be verified end to end.
 
 ```ts
 import { submitFax, type FaxTransport } from '@formless63/fax';
