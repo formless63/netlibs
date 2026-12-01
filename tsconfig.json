@@ -42,6 +42,27 @@
       "@formless63/recurring-costs": [
         "./packages/recurring-costs/src/index.ts"
       ],
+      "@formless63/fax": [
+        "./packages/fax/src/index.ts"
+      ],
+      "@formless63/fax/pdf": [
+        "./packages/fax/src/pdf.ts"
+      ],
+      "@formless63/fax/ghostscript": [
+        "./packages/fax/src/ghostscript.ts"
+      ],
+      "@formless63/fax/tiff": [
+        "./packages/fax/src/tiff.ts"
+      ],
+      "@formless63/forms-pdf": [
+        "./packages/forms-pdf/src/index.ts"
+      ],
+      "@formless63/ami-asterisk": [
+        "./packages/ami-asterisk/src/index.ts"
+      ],
+      "@formless63/fax-asterisk": [
+        "./packages/fax-asterisk/src/index.ts"
+      ],
       "@formless63/purelymail-client": [
         "./packages/purelymail-client/src/index.ts"
       ],
@@ -81,6 +102,10 @@
     "packages/purelymail-client/test",
     "packages/rdap/test",
     "packages/recurring-costs/test",
+    "packages/fax/test",
+    "packages/forms-pdf/test",
+    "packages/ami-asterisk/test",
+    "packages/fax-asterisk/test",
     "packages/registrar/test",
     "packages/registrar-namecheap/test",
     "packages/registrar-spaceship/test",
