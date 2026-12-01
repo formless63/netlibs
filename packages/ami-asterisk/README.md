@@ -3,7 +3,7 @@
 Small general-purpose Asterisk Manager Interface (AMI) TCP client for Node/Bun.
 It can send AMI actions and subscribe to events, independently of fax.
 
-**Status:** experimental and private. Protocol unit tests use a mock Asterisk server.
+**Status:** experimental. Protocol unit tests use a mock Asterisk server.
 
 ```ts
 import { AmiTcpClient } from '@formless63/ami-asterisk';

@@ -3,9 +3,8 @@
 Experimental, outbound-only fax adapter for Asterisk 22+ using AMI `Originate`,
 `SendFAX` and an explicit fax-result `UserEvent`.
 
-**Status:** private, untested against physical Asterisk and a cellular phone. AMI
-unit tests use a mock server. This is not evidence that Bluetooth voice audio can
-carry fax reliably.
+**Status:** experimental. AMI unit tests use a mock server. Live fax transmission
+through Asterisk and a Bluetooth-connected phone has yet to be verified.
 
 ## Requirements
 

@@ -41,10 +41,10 @@ viewers, a rich-text editor and document utilities. Use one or combine several. 
 | --- | --- | --- |
 | [`json-redact`](packages/json-redact) | Redact secret-named keys before logging or storing JSON | nothing |
 | [`recurring-costs`](packages/recurring-costs) | Total recurring prices exactly and project renewal dates | nothing |
-| [`forms-pdf`](packages/forms-pdf) | Inspect, fill and flatten PDF AcroForms (experimental, private) | pdf-lib |
-| [`ami-asterisk`](packages/ami-asterisk) | Connect to the Asterisk Manager Interface and observe events (experimental, private) | nothing |
-| [`fax`](packages/fax) | Validate fax requests, generate covers, and prepare PDF/TIFF pages using optional subpaths (experimental, private) | pdf-lib for `/pdf` |
-| [`fax-asterisk`](packages/fax-asterisk) | Submit TIFF/F faxes through Asterisk; track explicit fax results (experimental, private) | `fax`, `ami-asterisk` |
+| [`forms-pdf`](packages/forms-pdf) | Inspect, fill and flatten PDF AcroForms (experimental) | pdf-lib |
+| [`ami-asterisk`](packages/ami-asterisk) | Connect to the Asterisk Manager Interface and observe events (experimental) | nothing |
+| [`fax`](packages/fax) | Validate fax requests, generate covers, and prepare PDF/TIFF pages using optional subpaths (experimental) | pdf-lib for `/pdf` |
+| [`fax-asterisk`](packages/fax-asterisk) | Submit TIFF/F faxes through Asterisk; track explicit fax results (experimental) | `fax`, `ami-asterisk` |
 
 ## Rich text
 

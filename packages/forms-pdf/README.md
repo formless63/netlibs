@@ -4,7 +4,7 @@ Provider-neutral PDF AcroForm field inspection, filling and flattening. Works in
 Node, Bun and browser applications using `pdf-lib` without requiring any fax or
 telephony package.
 
-**Status:** experimental and private pending broader compatibility testing.
+**Status:** experimental. The test suite covers forms generated with pdf-lib.
 
 ```ts
 import { listPdfFormFields, fillPdfForm } from '@formless63/forms-pdf';

@@ -1,7 +1,7 @@
 {
   "name": "@formless63/fax-asterisk",
   "version": "0.1.0",
-  "private": true,
+  "publishConfig": { "access": "public" },
   "description": "Experimental outbound fax transport for Asterisk AMI and SendFAX.",
   "keywords": ["fax", "asterisk", "ami", "telephony"],
   "license": "MIT",
