@@ -221,6 +221,13 @@
       "name": "@formless63/fax",
       "version": "0.1.0",
     },
+    "packages/fax-asterisk": {
+      "name": "@formless63/fax-asterisk",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/fax": "workspace:^",
+      },
+    },
     "packages/file-delivery": {
       "name": "@formless63/file-delivery",
       "version": "0.1.0",
@@ -548,6 +555,8 @@
     "@formless63/editor-renderer": ["@formless63/editor-renderer@workspace:packages/editor-renderer"],
 
     "@formless63/fax": ["@formless63/fax@workspace:packages/fax"],
+
+    "@formless63/fax-asterisk": ["@formless63/fax-asterisk@workspace:packages/fax-asterisk"],
 
     "@formless63/file-delivery": ["@formless63/file-delivery@workspace:packages/file-delivery"],
 
