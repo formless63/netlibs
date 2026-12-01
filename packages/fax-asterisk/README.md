@@ -14,12 +14,14 @@ carry fax reliably.
   phone, or a PJSIP endpoint. `mobileChannel('pixel')` formats the former.
 - AMI enabled on **127.0.0.1 only**. Use an SSH tunnel for a remote PBX; do not
   expose unencrypted AMI (or its password) over the LAN or internet. The built-in
-  client does not support remote plaintext connections or auto-reconnects.
+  client, now provided by `@formless63/ami-asterisk`, does not support remote
+  plaintext connections or auto-reconnects.
 - A shared, pre-existing staging directory readable by Asterisk. The built-in
   stager writes mode 0700 directories and 0600 files; run Node and Asterisk as
   the same OS user or provide your own secure staging bridge.
-- Already rendered, fax-compatible TIFF/F data. This package checks basic TIFF
-  magic bytes only; it cannot validate fax-specific TIFF encoding.
+- Already rendered, fax-compatible TIFF/F data. The stager reuses
+  `@formless63/fax/tiff` for basic TIFF/IFD, Group 4 and page-width validation;
+  it does not decode or verify the complete compressed pixel stream.
 
 ## Asterisk dialplan
 
@@ -47,7 +49,8 @@ See [Asterisk AMI documentation](https://docs.asterisk.org/Configuration/Interfa
 
 ```ts
 import { prepareFax } from '@formless63/fax';
-import { AmiTcpClient, AsteriskFaxTransport, createLocalTiffStager, mobileChannel } from '@formless63/fax-asterisk';
+import { AmiTcpClient } from '@formless63/ami-asterisk';
+import { AsteriskFaxTransport, createLocalTiffStager, mobileChannel } from '@formless63/fax-asterisk';
 
 const ami = new AmiTcpClient({
   username: process.env.ASTERISK_AMI_USER!,
@@ -71,10 +74,11 @@ const submitted = await transport.send(fax); // queued is not a successful fax
 // events in your own job store. No automatic retries.
 ```
 
-The Loxep PDF editor and cover sheet renderer remain outside this transport.
+The Loxep PDF editor remains outside this transport. Fax-specific cover and PDF
+preparation are available from `@formless63/fax/pdf` and `/ghostscript`.
 The default stager **rejects PDF documents and cover metadata** rather than
-silently dropping them. A separate renderer may produce a cover-page TIFF plus
-other TIFF/F pages and supply a custom `FaxFileStager` to the adapter.
+silently dropping them. Prepare cover-page TIFF plus other TIFF/F pages before
+calling this adapter, or supply a custom `FaxFileStager`.
 
 ## Result semantics and safety
 

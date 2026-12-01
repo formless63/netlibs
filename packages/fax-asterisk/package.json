@@ -23,5 +23,8 @@
     },
     "./package.json": "./package.json"
   },
-  "dependencies": { "@formless63/fax": "workspace:^" }
+  "dependencies": {
+    "@formless63/ami-asterisk": "workspace:^",
+    "@formless63/fax": "workspace:^"
+  }
 }

@@ -1,4 +1,4 @@
-import { FaxPdfError } from './errors.js';
+import { FaxPdfError } from './pdf-errors.js';
 
 /** Parsed page count and widths for baseline classic CCITT Group 4 TIFF/F. */
 export interface FaxTiffInfo {

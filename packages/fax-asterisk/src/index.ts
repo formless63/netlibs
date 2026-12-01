@@ -2,11 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 
 import { normalizeFaxNumber, prepareFax, type FaxAvailability, type FaxRequestOptions, type FaxStatus, type FaxTransport, type PreparedFax } from '@formless63/fax';
+import { AmiError, type AmiConnection, type AmiMessage } from '@formless63/ami-asterisk';
 
-export { AmiError, AmiTcpClient, type AmiConnection, type AmiHeaders, type AmiMessage, type AmiTcpOptions } from './ami.js';
 export { createLocalTiffStager, type LocalTiffStagerOptions } from './stager.js';
 
-import { AmiError, type AmiConnection, type AmiMessage } from './ami.js';
 
 export type AsteriskFaxErrorCode = 'invalid_configuration' | 'invalid_staged_files' | 'unsupported_document' | 'job_not_found';
 

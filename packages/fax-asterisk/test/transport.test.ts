@@ -4,20 +4,34 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { prepareFax } from '@formless63/fax';
+import { AmiError, type AmiConnection, type AmiHeaders, type AmiMessage } from '@formless63/ami-asterisk';
 
 import {
-  AmiError,
   AsteriskFaxError,
   AsteriskFaxTransport,
   createLocalTiffStager,
   mobileChannel,
-  type AmiConnection,
-  type AmiHeaders,
-  type AmiMessage,
   type FaxFileStager
 } from '../src/index.ts';
 
-const tiff = new Uint8Array([0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00]);
+function sampleTiff(): Uint8Array {
+  const bytes = new Uint8Array(8 + 2 + 3 * 12 + 4);
+  const view = new DataView(bytes.buffer);
+  bytes[0] = 0x49; bytes[1] = 0x49;
+  view.setUint16(2, 42, true);
+  view.setUint32(4, 8, true);
+  view.setUint16(8, 3, true);
+  for (const [index, tag, value] of [[0, 256, 1728], [1, 258, 1], [2, 259, 4]] as const) {
+    const at = 10 + index * 12;
+    view.setUint16(at, tag, true);
+    view.setUint16(at + 2, 3, true);
+    view.setUint32(at + 4, 1, true);
+    view.setUint16(at + 8, value, true);
+  }
+  return bytes;
+}
+
+const tiff = sampleTiff();
 const fax = prepareFax({ to: '+15184741418', documents: [{ filename: 'doc.tif', contentType: 'image/tiff', bytes: tiff }] });
 
 class FakeAmi implements AmiConnection {
@@ -162,5 +176,7 @@ describe('local TIFF/F staging', () => {
     const pdf = prepareFax({ to: fax.to, documents: [{ filename: 'private.pdf', contentType: 'application/pdf', bytes: new Uint8Array([1]) }] });
     await expect(stager.stage(pdf, '1')).rejects.toBeInstanceOf(AsteriskFaxError);
     await expect(stager.stage({ ...fax, cover: { from: 'ACME' } }, '2')).rejects.toBeInstanceOf(AsteriskFaxError);
+    const invalidTiff = prepareFax({ to: fax.to, documents: [{ filename: 'bad.tif', contentType: 'image/tiff', bytes: new Uint8Array([0x49, 0x49, 0x2a, 0x00, 0x08, 0x00, 0x00, 0x00]) }] });
+    await expect(stager.stage(invalidTiff, '3')).rejects.toMatchObject({ code: 'unsupported_document' });
   });
 });

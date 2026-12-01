@@ -46,7 +46,7 @@ describe('AMI TCP client', () => {
       actions.push(name);
       if (name === 'Login') channel.write(`Response: Success\r\nActionID: ${id}\r\n\r\n`);
       else if (name === 'Ping') {
-        channel.write('Event: UserEvent\r\nUserEvent: NetlibsFaxResult\r\nJobId: example\r\n');
+        channel.write('Event: UserEvent\r\nUserEvent: ExampleEvent\r\nJobId: example\r\n');
         channel.write(`Status: SUCCESS\r\n\r\nResponse: Success\r\nActionID: ${id}\r\n\r\n`);
       }
     });
@@ -55,7 +55,7 @@ describe('AMI TCP client', () => {
     const seen: string[] = [];
     const unsubscribe = client.subscribe((event) => seen.push(event.UserEvent ?? ''));
     expect((await client.action('Ping')).Response).toBe('Success');
-    expect(seen).toEqual(['NetlibsFaxResult']);
+    expect(seen).toEqual(['ExampleEvent']);
     expect(actions).toEqual(['Login', 'Ping']);
     unsubscribe();
     client.close();

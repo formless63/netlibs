@@ -2,6 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 
 import type { PreparedFax } from '@formless63/fax';
+import { inspectFaxTiff } from '@formless63/fax/tiff';
 
 import { AsteriskFaxError, type FaxFileStager, type StagedFaxFiles } from './index.js';
 
@@ -10,15 +11,9 @@ export interface LocalTiffStagerOptions {
   readonly directory: string;
 }
 
-function isTiff(bytes: Uint8Array): boolean {
-  return bytes.length >= 4 &&
-    ((bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 0x2a && bytes[3] === 0x00) ||
-      (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[2] === 0x00 && bytes[3] === 0x2a));
-}
-
 /**
- * Securely stages pre-rendered TIFF/F documents. Does not pretend to convert
- * PDFs or generate a cover page: those must be rendered upstream.
+ * Securely stages pre-rendered, inspected TIFF/F documents. Does not convert
+ * PDFs or generate cover pages: those must be rendered upstream.
  */
 export function createLocalTiffStager(options: LocalTiffStagerOptions): FaxFileStager {
   const directory = resolve(options.directory);
@@ -28,7 +23,12 @@ export function createLocalTiffStager(options: LocalTiffStagerOptions): FaxFileS
   return {
     async stage(fax: PreparedFax): Promise<StagedFaxFiles> {
       if (fax.cover || !fax.documents.length || fax.documents.some((document) =>
-        document.contentType !== 'image/tiff' || !isTiff(document.bytes))) {
+        document.contentType !== 'image/tiff')) {
+        throw new AsteriskFaxError('unsupported_document');
+      }
+      try {
+        for (const document of fax.documents) inspectFaxTiff(document.bytes);
+      } catch {
         throw new AsteriskFaxError('unsupported_document');
       }
       // Node mkdtemp creates a private 0700 directory. Run this service as the

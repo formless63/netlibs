@@ -12,7 +12,9 @@ import {
   type PDFField
 } from 'pdf-lib';
 
-import { FaxPdfError } from './errors.js';
+import { PdfFormsError } from './errors.js';
+
+export { PdfFormsError, type PdfFormsErrorCode } from './errors.js';
 
 export type PdfFormValue = string | boolean | readonly string[];
 export type PdfFormFields = Readonly<Record<string, PdfFormValue>>;
@@ -44,17 +46,17 @@ function fieldKind(field: PDFField): PdfFieldKind {
 async function loadForm(pdf: Uint8Array, options: PdfFormOptions): Promise<PDFDocument> {
   const limit = options.maxInputBytes ?? 20 * 1024 * 1024;
   if (!Number.isSafeInteger(limit) || limit < 1 || !(pdf instanceof Uint8Array) ||
-    pdf.byteLength === 0 || pdf.byteLength > limit) throw new FaxPdfError('too_large');
+    pdf.byteLength === 0 || pdf.byteLength > limit) throw new PdfFormsError('too_large');
   try {
     const doc = await PDFDocument.load(pdf);
     const form = doc.getForm();
     if (form.hasXFA() || form.getFields().some((field) => field instanceof PDFSignature)) {
-      throw new FaxPdfError('unsupported_form');
+      throw new PdfFormsError('unsupported_form');
     }
     return doc;
   } catch (error) {
-    if (error instanceof FaxPdfError) throw error;
-    throw new FaxPdfError('invalid_pdf');
+    if (error instanceof PdfFormsError) throw error;
+    throw new PdfFormsError('invalid_pdf');
   }
 }
 
@@ -86,7 +88,7 @@ export async function fillPdfForm(
   const fields = new Map(form.getFields().map((field) => [field.getName(), field]));
   for (const [name, value] of Object.entries(values)) {
     const field = fields.get(name);
-    if (!field) throw new FaxPdfError('field_not_found');
+    if (!field) throw new PdfFormsError('field_not_found');
     try {
       if (field instanceof PDFTextField && typeof value === 'string') field.setText(value);
       else if (field instanceof PDFCheckBox && typeof value === 'boolean') value ? field.check() : field.uncheck();
@@ -94,10 +96,10 @@ export async function fillPdfForm(
       else if (field instanceof PDFDropdown && typeof value === 'string' && field.getOptions().includes(value)) field.select(value);
       else if (field instanceof PDFOptionList && Array.isArray(value) &&
         value.every((choice) => typeof choice === 'string' && field.getOptions().includes(choice))) field.select([...value]);
-      else throw new FaxPdfError('invalid_field_value');
+      else throw new PdfFormsError('invalid_field_value');
     } catch (error) {
-      if (error instanceof FaxPdfError) throw error;
-      throw new FaxPdfError('invalid_field_value');
+      if (error instanceof PdfFormsError) throw error;
+      throw new PdfFormsError('invalid_field_value');
     }
   }
   try {
@@ -123,6 +125,6 @@ export async function fillPdfForm(
     return await doc.save();
   } catch {
     // Can include an unsupported font glyph or stale/invalid appearance stream.
-    throw new FaxPdfError('invalid_pdf');
+    throw new PdfFormsError('invalid_pdf');
   }
 }

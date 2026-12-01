@@ -117,8 +117,27 @@ export function normalizeFaxNumber(value: string, defaultCountryCallingCode?: st
   return normalizeFaxNumber(`+${defaultCountryCallingCode}${digits}`);
 }
 
-function validText(value: unknown, maxLength: number): value is string {
-  return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= maxLength && !/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value);
+function validText(value: unknown, maxLength: number, allowNewlines = false): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= maxLength &&
+    !(allowNewlines ? /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/ : /[\x00-\x1f\x7f]/).test(value);
+}
+
+/** One source of truth for cover validation in both draft preparation and PDF rendering. */
+export function normalizeFaxCover(cover: FaxCover): FaxCover {
+  if (!cover || !validText(cover.from, 200) ||
+    (cover.to !== undefined && !validText(cover.to, 200)) ||
+    (cover.subject !== undefined && !validText(cover.subject, 200)) ||
+    (cover.message !== undefined && !validText(cover.message, 5_000, true)) ||
+    (cover.confidential !== undefined && typeof cover.confidential !== 'boolean')) {
+    throw new FaxInputError('invalid_cover');
+  }
+  return {
+    from: cover.from.trim(),
+    ...(cover.to !== undefined ? { to: cover.to.trim() } : {}),
+    ...(cover.subject !== undefined ? { subject: cover.subject.trim() } : {}),
+    ...(cover.message !== undefined ? { message: cover.message.trim() } : {}),
+    ...(cover.confidential !== undefined ? { confidential: cover.confidential } : {})
+  };
 }
 
 /** Validate a draft without uploading, logging, changing or storing its contents. */
@@ -148,20 +167,7 @@ export function prepareFax(draft: FaxDraft, options: FaxPreparationOptions = {})
 
   let cover: FaxCover | undefined;
   if (draft.cover !== undefined) {
-    const { from, to: coverTo, subject, message, confidential } = draft.cover;
-    if (!validText(from, 200) || (coverTo !== undefined && !validText(coverTo, 200)) ||
-      (subject !== undefined && !validText(subject, 200)) ||
-      (message !== undefined && !validText(message, 5_000)) ||
-      (confidential !== undefined && typeof confidential !== 'boolean')) {
-      throw new FaxInputError('invalid_cover');
-    }
-    cover = {
-      from: from.trim(),
-      ...(coverTo !== undefined ? { to: coverTo.trim() } : {}),
-      ...(subject !== undefined ? { subject: subject.trim() } : {}),
-      ...(message !== undefined ? { message: message.trim() } : {}),
-      ...(confidential !== undefined ? { confidential } : {})
-    };
+    cover = normalizeFaxCover(draft.cover);
   }
   return { to, documents, ...(cover !== undefined ? { cover } : {}) };
 }

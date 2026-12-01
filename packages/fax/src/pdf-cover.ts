@@ -1,8 +1,8 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from 'pdf-lib';
 
-import type { FaxCover } from '@formless63/fax';
+import { normalizeFaxCover, type FaxCover } from './index.js';
 
-import { FaxPdfError } from './errors.js';
+import { FaxPdfError } from './pdf-errors.js';
 
 const PAGE_WIDTH = 612;
 const PAGE_HEIGHT = 792;
@@ -66,22 +66,18 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
  * This is a generic template; apps may provide their own cover renderer.
  */
 export async function createFaxCoverPdf(cover: FaxCover, options: FaxCoverOptions = {}): Promise<Uint8Array> {
-  const from = checkedText(cover.from, 200);
-  const to = cover.to === undefined ? undefined : checkedText(cover.to, 200);
-  const subject = cover.subject === undefined ? undefined : checkedText(cover.subject, 200);
-  const message = cover.message === undefined ? undefined : checkedText(cover.message, 5_000, true);
+  let normalized: FaxCover;
+  try { normalized = normalizeFaxCover(cover); } catch { throw new FaxPdfError('invalid_cover'); }
+  const { from, to, subject, message } = normalized;
   const faxNumber = options.faxNumber === undefined ? undefined : checkedText(options.faxNumber, 30);
   const dateLabel = options.dateLabel === undefined ? undefined : checkedText(options.dateLabel, 40);
-  if (cover.confidential !== undefined && typeof cover.confidential !== 'boolean') {
-    throw new FaxPdfError('invalid_cover');
-  }
   const doc = await PDFDocument.create();
   const normal = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const page = doc.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
 
   draw(page, bold, 'FAX COVER SHEET', MARGIN, 730, 23);
-  if (cover.confidential) {
+  if (normalized.confidential) {
     page.drawRectangle({ x: 435, y: 729, width: 123, height: 22, borderColor: INK, borderWidth: 1 });
     draw(page, bold, 'CONFIDENTIAL', 443, 736, 10);
   }

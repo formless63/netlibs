@@ -50,6 +50,8 @@ describe('prepareFax', () => {
     expect(() => prepareFax(draft, { defaultCountryCallingCode: '1', maxDocuments: 0 })).toThrow(FaxInputError);
     expect(() => prepareFax(draft, { defaultCountryCallingCode: '1', maxTotalBytes: 3 })).toThrow(FaxInputError);
     expect(() => prepareFax({ ...draft, cover: { from: ' ', subject: 'secret' } }, { defaultCountryCallingCode: '1' })).toThrow(FaxInputError);
+    expect(() => prepareFax({ ...draft, cover: { from: 'Example\nLLC' } }, { defaultCountryCallingCode: '1' })).toThrow(FaxInputError);
+    expect(prepareFax({ ...draft, cover: { from: 'Example LLC', message: 'Line 1\nLine 2' } }, { defaultCountryCallingCode: '1' }).cover?.message).toBe('Line 1\nLine 2');
   });
 
   it('does not include sensitive input in errors', () => {

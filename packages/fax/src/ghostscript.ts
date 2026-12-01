@@ -3,8 +3,8 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join } from 'node:path';
 
-import { FaxPdfError } from './errors.js';
-import type { PdfToTiffConverter } from './index.js';
+import { FaxPdfError } from './pdf-errors.js';
+import type { PdfToTiffConverter } from './pdf.js';
 import { inspectFaxTiff } from './tiff.js';
 
 export interface GhostscriptFaxOptions {

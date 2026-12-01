@@ -1,16 +1,14 @@
 import { describe, expect, it } from 'bun:test';
-import { PDFDocument, PDFName } from 'pdf-lib';
+import { PDFDocument } from 'pdf-lib';
 
 import { prepareFax } from '@formless63/fax';
 
 import {
   FaxPdfError,
   createFaxCoverPdf,
-  fillPdfForm,
   inspectFaxTiff,
-  listPdfFormFields,
   renderFaxToTiff
-} from '../src/index.ts';
+} from '../src/pdf.ts';
 
 function tinyFaxTiff(): Uint8Array {
   // Minimal IFD for a fax-sized, 1-bit, CCITT Group 4 TIFF header.
@@ -44,38 +42,6 @@ async function sampleForm(): Promise<Uint8Array> {
   return doc.save();
 }
 
-describe('AcroForm utilities', () => {
-  it('enumerates fields and preserves interactive fields by default', async () => {
-    const input = await sampleForm();
-    const descriptors = await listPdfFormFields(input);
-    expect(descriptors.map((field) => field.kind)).toEqual(['text', 'checkbox', 'dropdown']);
-    expect(descriptors[2]?.options).toEqual(['NY', 'PA']);
-    const filled = await fillPdfForm(input, {
-      'entity.name': 'Example LLC',
-      'entity.certified': true,
-      'entity.state': 'NY'
-    });
-    const result = await PDFDocument.load(filled);
-    expect(result.getForm().getTextField('entity.name').getText()).toBe('Example LLC');
-    expect(result.getForm().getCheckBox('entity.certified').isChecked()).toBe(true);
-    expect(result.getForm().getDropdown('entity.state').getSelected()).toEqual(['NY']);
-    expect(result.getForm().getFields()).toHaveLength(3);
-    expect((await PDFDocument.load(input)).getForm().getTextField('entity.name').getText()).toBeUndefined();
-  });
-
-  it('flattens only on request, rejects missing fields and avoids leaking values', async () => {
-    const input = await sampleForm();
-    const staticPdf = await fillPdfForm(input, { 'entity.name': 'Example LLC' }, { flatten: true });
-    const flattened = await PDFDocument.load(staticPdf);
-    expect(flattened.getPage(0).node.Annots()).toBeUndefined();
-    expect(flattened.catalog.get(PDFName.of('AcroForm'))).toBeUndefined();
-    await expect(fillPdfForm(input, { 'not-here': 'PRIVATE-SSN-123' }))
-      .rejects.toMatchObject({ code: 'field_not_found' });
-    await expect(fillPdfForm(input, { 'entity.certified': 'yes' }))
-      .rejects.toBeInstanceOf(FaxPdfError);
-  });
-});
-
 describe('cover and TIFF preparation', () => {
   it('generates a letter cover and flows long notes to subsequent pages', async () => {
     const cover = await createFaxCoverPdf({
@@ -92,6 +58,13 @@ describe('cover and TIFF preparation', () => {
 
   it('rejects glyphs absent from the built-in cover font instead of silently dropping them', async () => {
     await expect(createFaxCoverPdf({ from: 'Example 🙂' })).rejects.toMatchObject({ code: 'unsupported_text' });
+  });
+
+  it('uses the same single-line cover validation as the fax contract', async () => {
+    await expect(createFaxCoverPdf({ from: 'Example\nLLC' }))
+      .rejects.toMatchObject({ code: 'invalid_cover' });
+    await expect(createFaxCoverPdf({ from: 'Example LLC', message: 'Line 1\nLine 2' }))
+      .resolves.toBeInstanceOf(Uint8Array);
   });
 
   it('validates fax-compressed TIFF headers and rejects other compression', () => {

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 
-import { FaxPdfError, createFaxCoverPdf, inspectFaxTiff } from '../src/index.ts';
+import { FaxPdfError, createFaxCoverPdf, inspectFaxTiff } from '../src/pdf.ts';
 import { createGhostscriptFaxConverter } from '../src/ghostscript.ts';
 
 const hasGhostscript = spawnSync('gs', ['--version'], { stdio: 'ignore' }).status === 0;

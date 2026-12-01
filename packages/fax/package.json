@@ -21,6 +21,19 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./pdf": {
+      "types": "./dist/pdf.d.ts",
+      "default": "./dist/pdf.js"
+    },
+    "./ghostscript": {
+      "types": "./dist/ghostscript.d.ts",
+      "default": "./dist/ghostscript.js"
+    },
+    "./tiff": {
+      "types": "./dist/tiff.d.ts",
+      "default": "./dist/tiff.js"
+    },
     "./package.json": "./package.json"
-  }
+  },
+  "dependencies": { "pdf-lib": "1.17.1" }
 }

@@ -217,22 +217,29 @@
         "react-dom": "^19.0.0",
       },
     },
+    "packages/ami-asterisk": {
+      "name": "@formless63/ami-asterisk",
+      "version": "0.1.0",
+    },
     "packages/fax": {
       "name": "@formless63/fax",
       "version": "0.1.0",
+      "dependencies": {
+        "pdf-lib": "1.17.1",
+      },
     },
     "packages/fax-asterisk": {
       "name": "@formless63/fax-asterisk",
       "version": "0.1.0",
       "dependencies": {
+        "@formless63/ami-asterisk": "workspace:^",
         "@formless63/fax": "workspace:^",
       },
     },
-    "packages/fax-pdf": {
-      "name": "@formless63/fax-pdf",
+    "packages/forms-pdf": {
+      "name": "@formless63/forms-pdf",
       "version": "0.1.0",
       "dependencies": {
-        "@formless63/fax": "workspace:^",
         "pdf-lib": "1.17.1",
       },
     },
@@ -562,11 +569,13 @@
 
     "@formless63/editor-renderer": ["@formless63/editor-renderer@workspace:packages/editor-renderer"],
 
+    "@formless63/ami-asterisk": ["@formless63/ami-asterisk@workspace:packages/ami-asterisk"],
+
     "@formless63/fax": ["@formless63/fax@workspace:packages/fax"],
 
     "@formless63/fax-asterisk": ["@formless63/fax-asterisk@workspace:packages/fax-asterisk"],
 
-    "@formless63/fax-pdf": ["@formless63/fax-pdf@workspace:packages/fax-pdf"],
+    "@formless63/forms-pdf": ["@formless63/forms-pdf@workspace:packages/forms-pdf"],
 
     "@formless63/file-delivery": ["@formless63/file-delivery@workspace:packages/file-delivery"],
 

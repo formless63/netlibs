@@ -1,12 +1,11 @@
-import { prepareFax, type FaxDocument, type PreparedFax } from '@formless63/fax';
+import { prepareFax, type FaxDocument, type PreparedFax } from './index.js';
 
-import { createFaxCoverPdf, type FaxCoverOptions } from './cover.js';
-import { FaxPdfError } from './errors.js';
+import { createFaxCoverPdf, type FaxCoverOptions } from './pdf-cover.js';
+import { FaxPdfError } from './pdf-errors.js';
 import { inspectFaxTiff } from './tiff.js';
 
-export { createFaxCoverPdf, type FaxCoverOptions } from './cover.js';
-export { FaxPdfError, type FaxPdfErrorCode } from './errors.js';
-export { fillPdfForm, listPdfFormFields, type PdfFieldDescriptor, type PdfFieldKind, type PdfFormFields, type PdfFormOptions, type PdfFormValue } from './forms.js';
+export { createFaxCoverPdf, type FaxCoverOptions } from './pdf-cover.js';
+export { FaxPdfError, type FaxPdfErrorCode } from './pdf-errors.js';
 export { inspectFaxTiff, type FaxTiffInfo } from './tiff.js';
 
 export interface PdfToTiffConverter {
