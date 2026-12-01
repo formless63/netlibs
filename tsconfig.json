@@ -45,6 +45,12 @@
       "@formless63/fax": [
         "./packages/fax/src/index.ts"
       ],
+      "@formless63/fax-pdf": [
+        "./packages/fax-pdf/src/index.ts"
+      ],
+      "@formless63/fax-pdf/ghostscript": [
+        "./packages/fax-pdf/src/ghostscript.ts"
+      ],
       "@formless63/fax-asterisk": [
         "./packages/fax-asterisk/src/index.ts"
       ],
@@ -88,6 +94,7 @@
     "packages/rdap/test",
     "packages/recurring-costs/test",
     "packages/fax/test",
+    "packages/fax-pdf/test",
     "packages/fax-asterisk/test",
     "packages/registrar/test",
     "packages/registrar-namecheap/test",

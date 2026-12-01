@@ -1,0 +1,34 @@
+{
+  "name": "@formless63/fax-pdf",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PDF form filling, fax covers, and provider-neutral TIFF/F preparation.",
+  "keywords": ["fax", "pdf", "acroform", "tiff"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formless63/netlibs.git",
+    "directory": "packages/fax-pdf"
+  },
+  "homepage": "https://github.com/formless63/netlibs/tree/main/packages/fax-pdf#readme",
+  "bugs": { "url": "https://github.com/formless63/netlibs/issues" },
+  "type": "module",
+  "sideEffects": false,
+  "engines": { "node": ">=22" },
+  "files": ["dist", "README.md", "LICENSE"],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./ghostscript": {
+      "types": "./dist/ghostscript.d.ts",
+      "default": "./dist/ghostscript.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@formless63/fax": "workspace:^",
+    "pdf-lib": "1.17.1"
+  }
+}
