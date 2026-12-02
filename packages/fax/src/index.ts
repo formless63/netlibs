@@ -34,7 +34,7 @@ export interface FaxDraft {
 }
 
 export interface PreparedFax {
-  /** Canonical E.164 number, e.g. +15184741418. */
+  /** Canonical E.164 number, e.g. +15185550142. */
   readonly to: string;
   readonly documents: readonly FaxDocument[];
   readonly cover?: FaxCover;

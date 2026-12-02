@@ -1,9 +1,16 @@
 {
   "name": "@formless63/fax-asterisk",
-  "version": "0.1.0",
-  "publishConfig": { "access": "public" },
+  "version": "0.1.1",
+  "publishConfig": {
+    "access": "public"
+  },
   "description": "Experimental outbound fax transport for Asterisk AMI and SendFAX.",
-  "keywords": ["fax", "asterisk", "ami", "telephony"],
+  "keywords": [
+    "fax",
+    "asterisk",
+    "ami",
+    "telephony"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -11,11 +18,19 @@
     "directory": "packages/fax-asterisk"
   },
   "homepage": "https://github.com/formless63/netlibs/tree/main/packages/fax-asterisk#readme",
-  "bugs": { "url": "https://github.com/formless63/netlibs/issues" },
+  "bugs": {
+    "url": "https://github.com/formless63/netlibs/issues"
+  },
   "type": "module",
   "sideEffects": false,
-  "engines": { "node": ">=22" },
-  "files": ["dist", "README.md", "LICENSE"],
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

@@ -50,7 +50,7 @@ describe('cover and TIFF preparation', () => {
       subject: 'Certificate of Assumed Name',
       message: 'Please review the attached documents. '.repeat(110),
       confidential: true
-    }, { faxNumber: '+15184741418', dateLabel: 'December 1, 2026' });
+    }, { faxNumber: '+15185550142', dateLabel: 'December 1, 2026' });
     const doc = await PDFDocument.load(cover);
     expect(doc.getPageCount()).toBeGreaterThan(1);
     expect(doc.getPage(0).getSize()).toEqual({ width: 612, height: 792 });
@@ -84,7 +84,7 @@ describe('cover and TIFF preparation', () => {
     const visited: Uint8Array[] = [];
     const converter = { convert: async (data: Uint8Array) => { visited.push(data); return tiff; } };
     const prepared = prepareFax({
-      to: '+15184741418',
+      to: '+15185550142',
       documents: [
         { filename: 'filing.pdf', contentType: 'application/pdf', bytes: pdf },
         { filename: 'scan.tif', contentType: 'image/tiff', bytes: tiff }

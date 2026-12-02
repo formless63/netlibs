@@ -33,7 +33,7 @@ export interface FaxFileStager {
 export interface AsteriskFaxOptions {
   readonly ami: AmiConnection;
   readonly stager: FaxFileStager;
-  /** Dialed channel (e.g. Mobile/pixel/15184741418), derived only from a validated destination. */
+  /** Dialed channel (e.g. Mobile/phone/15185550142), derived only from a validated destination. */
   readonly channelForNumber: (e164: string) => string;
   /** Must match the result-reporting dialplan documented in this package. */
   readonly context?: string;

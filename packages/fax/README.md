@@ -13,7 +13,7 @@ declare const transport: FaxTransport;
 declare const pdf: Uint8Array;
 
 const result = await submitFax(transport, {
-  to: '(518) 474-1418',
+  to: '(518) 555-0142',
   documents: [{ filename: 'filing.pdf', contentType: 'application/pdf', bytes: pdf }],
   cover: { from: 'Example LLC', subject: 'Certificate of Assumed Name' }
 }, { defaultCountryCallingCode: '1', maxDocuments: 10, maxTotalBytes: 20 * 1024 * 1024 });
@@ -51,7 +51,7 @@ import { createGhostscriptFaxConverter } from '@formless63/fax/ghostscript';
 declare const originalPdf: Uint8Array;
 const completed = await fillPdfForm(originalPdf, { 'Business.Name': 'Example LLC' }, { flatten: true });
 const draft = prepareFax({
-  to: '+15184741418',
+  to: '+15185550142',
   documents: [{ filename: 'filing.pdf', contentType: 'application/pdf', bytes: completed }],
   cover: { from: 'Example LLC', subject: 'Certificate of Assumed Name' }
 });
@@ -66,7 +66,7 @@ const ready = await renderFaxToTiff(draft, createGhostscriptFaxConverter());
   rendered cover page until `/pdf` is called.
 - A transport owns the carrier connection, transmission and normalized status.
   The root import does not create network, subprocess, Bluetooth or Asterisk dependencies.
-- Numbers must be E.164 (`+15184741418`) by default. US/Canadian national numbers may be entered
+- Numbers must be E.164 (`+15185550142`) by default. US/Canadian national numbers may be entered
   as 10 digits, or 11 beginning with `1`, when calling code `1` is given. Other countries require
   explicit E.164; this package does not guess national trunk prefixes.
 - Errors never echo phone numbers, document names or payloads. Do not log raw requests or fax
