@@ -93,6 +93,10 @@
         "vite": "^8.3.8",
       },
     },
+    "packages/ami-asterisk": {
+      "name": "@formless63/ami-asterisk",
+      "version": "0.1.0",
+    },
     "packages/beszel-client": {
       "name": "@formless63/beszel-client",
       "version": "0.1.0",
@@ -217,24 +221,24 @@
         "react-dom": "^19.0.0",
       },
     },
-    "packages/ami-asterisk": {
-      "name": "@formless63/ami-asterisk",
-      "version": "0.1.0",
-    },
     "packages/fax": {
       "name": "@formless63/fax",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "pdf-lib": "1.17.1",
       },
     },
     "packages/fax-asterisk": {
       "name": "@formless63/fax-asterisk",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@formless63/ami-asterisk": "workspace:^",
         "@formless63/fax": "workspace:^",
       },
+    },
+    "packages/file-delivery": {
+      "name": "@formless63/file-delivery",
+      "version": "0.1.0",
     },
     "packages/forms-pdf": {
       "name": "@formless63/forms-pdf",
@@ -242,10 +246,6 @@
       "dependencies": {
         "pdf-lib": "1.17.1",
       },
-    },
-    "packages/file-delivery": {
-      "name": "@formless63/file-delivery",
-      "version": "0.1.0",
     },
     "packages/gatus-client": {
       "name": "@formless63/gatus-client",
@@ -551,6 +551,8 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
+    "@formless63/ami-asterisk": ["@formless63/ami-asterisk@workspace:packages/ami-asterisk"],
+
     "@formless63/beszel-client": ["@formless63/beszel-client@workspace:packages/beszel-client"],
 
     "@formless63/block-diff": ["@formless63/block-diff@workspace:packages/block-diff"],
@@ -569,15 +571,13 @@
 
     "@formless63/editor-renderer": ["@formless63/editor-renderer@workspace:packages/editor-renderer"],
 
-    "@formless63/ami-asterisk": ["@formless63/ami-asterisk@workspace:packages/ami-asterisk"],
-
     "@formless63/fax": ["@formless63/fax@workspace:packages/fax"],
 
     "@formless63/fax-asterisk": ["@formless63/fax-asterisk@workspace:packages/fax-asterisk"],
 
-    "@formless63/forms-pdf": ["@formless63/forms-pdf@workspace:packages/forms-pdf"],
-
     "@formless63/file-delivery": ["@formless63/file-delivery@workspace:packages/file-delivery"],
+
+    "@formless63/forms-pdf": ["@formless63/forms-pdf@workspace:packages/forms-pdf"],
 
     "@formless63/gatus-client": ["@formless63/gatus-client@workspace:packages/gatus-client"],
 

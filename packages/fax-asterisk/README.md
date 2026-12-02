@@ -10,7 +10,7 @@ through Asterisk and a Bluetooth-connected phone has yet to be verified.
 
 - Asterisk with `res_fax` and `res_fax_spandsp` (or another working fax backend).
 - A configured outbound channel, for example `chan_mobile` with a paired Bluetooth
-  phone, or a PJSIP endpoint. `mobileChannel('pixel')` formats the former.
+  phone, or a PJSIP endpoint. `mobileChannel('phone')` formats the former.
 - AMI enabled on **127.0.0.1 only**. Use an SSH tunnel for a remote PBX; do not
   expose unencrypted AMI (or its password) over the LAN or internet. The built-in
   client, now provided by `@formless63/ami-asterisk`, does not support remote
@@ -60,12 +60,12 @@ await ami.connect();
 const transport = new AsteriskFaxTransport({
   ami,
   stager: createLocalTiffStager({ directory: '/var/spool/asterisk/fax-out' }),
-  channelForNumber: mobileChannel('pixel')
+  channelForNumber: mobileChannel('phone')
 });
 
 declare const faxReadyTiff: Uint8Array;
 const fax = prepareFax({
-  to: '+15184741418',
+  to: '+15185550142',
   documents: [{ filename: 'filing.tif', contentType: 'image/tiff', bytes: faxReadyTiff }]
 });
 const submitted = await transport.send(fax); // queued is not a successful fax
@@ -73,7 +73,7 @@ const submitted = await transport.send(fax); // queued is not a successful fax
 // events in your own job store. No automatic retries.
 ```
 
-The Loxep PDF editor remains outside this transport. Fax-specific cover and PDF
+Editing documents is outside this transport. Fax-specific cover and PDF
 preparation are available from `@formless63/fax/pdf` and `/ghostscript`.
 The default stager **rejects PDF documents and cover metadata** rather than
 silently dropping them. Prepare cover-page TIFF plus other TIFF/F pages before
@@ -91,7 +91,7 @@ calling this adapter, or supply a custom `FaxFileStager`.
 - Completed jobs automatically clean up their staged files. If cleanup fails,
   the optional `onCleanupFailure(jobId)` callback reports an opaque job ID.
   Operators should still audit the staging directory for orphaned files.
-- Statuses live **in memory**. Loxep must persist them (including final
+- Statuses live **in memory**. The application must persist them (including final
   confirmations) and decide its retention, recovery, and retry policies.
 - The transport's `availability()` checks AMI responsiveness, *not* whether
   the phone is paired, its battery is charged, or the cellular network will

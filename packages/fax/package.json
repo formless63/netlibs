@@ -1,9 +1,16 @@
 {
   "name": "@formless63/fax",
-  "version": "0.1.0",
-  "publishConfig": { "access": "public" },
+  "version": "0.1.1",
+  "publishConfig": {
+    "access": "public"
+  },
   "description": "Provider-neutral outbound fax requests, validation, and transport contract.",
-  "keywords": ["fax", "telephony", "documents", "adapter"],
+  "keywords": [
+    "fax",
+    "telephony",
+    "documents",
+    "adapter"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -11,11 +18,19 @@
     "directory": "packages/fax"
   },
   "homepage": "https://github.com/formless63/netlibs/tree/main/packages/fax#readme",
-  "bugs": { "url": "https://github.com/formless63/netlibs/issues" },
+  "bugs": {
+    "url": "https://github.com/formless63/netlibs/issues"
+  },
   "type": "module",
   "sideEffects": false,
-  "engines": { "node": ">=22" },
-  "files": ["dist", "README.md", "LICENSE"],
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -35,5 +50,7 @@
     },
     "./package.json": "./package.json"
   },
-  "dependencies": { "pdf-lib": "1.17.1" }
+  "dependencies": {
+    "pdf-lib": "1.17.1"
+  }
 }

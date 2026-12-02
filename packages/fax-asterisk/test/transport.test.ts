@@ -32,7 +32,7 @@ function sampleTiff(): Uint8Array {
 }
 
 const tiff = sampleTiff();
-const fax = prepareFax({ to: '+15184741418', documents: [{ filename: 'doc.tif', contentType: 'image/tiff', bytes: tiff }] });
+const fax = prepareFax({ to: '+15185550142', documents: [{ filename: 'doc.tif', contentType: 'image/tiff', bytes: tiff }] });
 
 class FakeAmi implements AmiConnection {
   readonly actions: { name: string; headers: AmiHeaders }[] = [];
@@ -70,7 +70,7 @@ describe('Asterisk fax transport', () => {
   it('originates once, passes distinct Variable headers and waits for explicit fax success', async () => {
     const ami = new FakeAmi();
     const files = staged();
-    const transport = new AsteriskFaxTransport({ ami, stager: files.stager, channelForNumber: mobileChannel('pixel') });
+    const transport = new AsteriskFaxTransport({ ami, stager: files.stager, channelForNumber: mobileChannel('phone') });
     const initial = await transport.send(fax);
     expect(initial.state).toBe('queued');
     const request = ami.actions[0]!;
@@ -79,7 +79,7 @@ describe('Asterisk fax transport', () => {
       ['Variable', `NETLIBS_FAX_ID=${initial.id}`],
       ['Variable', 'NETLIBS_FAX_FILES=/tmp/netlibs-fax-test/001.tif']
     ]);
-    expect(request.headers).toContainEqual(['Channel', 'Mobile/pixel/15184741418']);
+    expect(request.headers).toContainEqual(['Channel', 'Mobile/phone/15185550142']);
     expect(request.headers).toContainEqual(['ChannelId', `netlibs-${initial.id}`]);
     ami.emit({ Event: 'OriginateResponse', ActionID: initial.id, Response: 'Success' });
     expect((await transport.getStatus(initial.id)).state).toBe('dialing');
@@ -106,7 +106,7 @@ describe('Asterisk fax transport', () => {
     const ami = new FakeAmi();
     const files = staged();
     ami.response = { Response: 'Error', Message: 'sensitive info should not be surfaced' };
-    const transport = new AsteriskFaxTransport({ ami, stager: files.stager, channelForNumber: mobileChannel('pixel') });
+    const transport = new AsteriskFaxTransport({ ami, stager: files.stager, channelForNumber: mobileChannel('phone') });
     const result = await transport.send(fax);
     expect(result).toEqual({ id: result.id, state: 'failed', pagesSent: null, errorCode: 'originate_rejected' });
     await waitForCleanup();
@@ -123,7 +123,7 @@ describe('Asterisk fax transport', () => {
     const ami = new FakeAmi();
     const files = staged();
     ami.failure = new AmiError('connection_failed');
-    const transport = new AsteriskFaxTransport({ ami, stager: files.stager, channelForNumber: mobileChannel('pixel') });
+    const transport = new AsteriskFaxTransport({ ami, stager: files.stager, channelForNumber: mobileChannel('phone') });
     const result = await transport.send(fax);
     expect(result.state).toBe('queued');
     expect(result.errorCode).toBe('submission_unconfirmed');
@@ -134,13 +134,13 @@ describe('Asterisk fax transport', () => {
 
   it('rejects unsafe dialstrings and staged filenames before submitting', async () => {
     const ami = new FakeAmi();
-    expect(() => mobileChannel('pixel\r\nAction: Command')).toThrow(AsteriskFaxError);
+    expect(() => mobileChannel('phone\r\nAction: Command')).toThrow(AsteriskFaxError);
     const badChannel = new AsteriskFaxTransport({
-      ami, stager: staged().stager, channelForNumber: () => 'Mobile/pixel/123\r\nAction: Command'
+      ami, stager: staged().stager, channelForNumber: () => 'Mobile/phone/123\r\nAction: Command'
     });
     await expect(badChannel.send(fax)).rejects.toBeInstanceOf(AsteriskFaxError);
     const files = staged(['/tmp/a.tif\r\nAction: Command']);
-    const badPath = new AsteriskFaxTransport({ ami, stager: files.stager, channelForNumber: mobileChannel('pixel') });
+    const badPath = new AsteriskFaxTransport({ ami, stager: files.stager, channelForNumber: mobileChannel('phone') });
     await expect(badPath.send(fax)).rejects.toBeInstanceOf(AsteriskFaxError);
     expect(ami.actions).toHaveLength(0);
     expect(files.cleaned()).toBe(1);
@@ -148,7 +148,7 @@ describe('Asterisk fax transport', () => {
 
   it('checks AMI reachability but does not claim phone availability', async () => {
     const ami = new FakeAmi();
-    const transport = new AsteriskFaxTransport({ ami, stager: staged().stager, channelForNumber: mobileChannel('pixel') });
+    const transport = new AsteriskFaxTransport({ ami, stager: staged().stager, channelForNumber: mobileChannel('phone') });
     expect(await transport.availability()).toEqual({ available: true });
     ami.failure = new AmiError('not_connected');
     expect(await transport.availability()).toEqual({ available: false, reasonCode: 'asterisk_unavailable' });
