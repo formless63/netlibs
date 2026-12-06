@@ -1,6 +1,6 @@
 {
   "name": "@formless63/editor-renderer",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Read-only React and HTML renderer for rich-text documents. No editor code.",
   "type": "module",
   "license": "MIT",

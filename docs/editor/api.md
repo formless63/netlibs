@@ -147,8 +147,10 @@ scheme name and stores the canonical one; text and code are left alone. `RichTex
 map as `markdownSchemeAliases` for its source mode.
 `detectRichMarkdownFidelityFlags(doc)` lists what Markdown cannot hold before you convert.
 `textToDocument` / `documentToText` are a smaller, dependency-free dialect in which every newline is a
-line break: convenient for short generated notes. They are also exported from `/model`, so a server
-can use them without loading Tiptap.
+line break: convenient for short generated notes. They also read and write callouts (GitHub alerts), image,
+resource-card and task lines, take `schemeAliases` / `schemeOutput` and application-defined `blockLines`
+codecs; the editor-core README lists the forms. They are also exported from `/model`, so a server can use
+them without loading Tiptap.
 
 ## Programmatic edits
 

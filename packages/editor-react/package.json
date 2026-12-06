@@ -1,6 +1,6 @@
 {
   "name": "@formless63/editor-react",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "A Tiptap-based rich-text editor component with file previews for PDF, images, audio, video, 3D models, KiCad, Gerber and label files.",
   "type": "module",
   "license": "MIT",
