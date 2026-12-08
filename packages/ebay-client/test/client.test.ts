@@ -162,6 +162,53 @@ describe('Browse search', () => {
     expect(first).toMatchObject({ pages: 1, complete: false });
   });
 
+  it('stops, incomplete, on an empty page that still has a next link or a next link that does not advance', async () => {
+    const link = (offset: number) => `https://api.sandbox.ebay.com/buy/browse/v1/item_summary/search?limit=2&offset=${offset}`;
+    // eBay claims more but sends nothing: one request, not hundreds.
+    const empty = browse([json({ itemSummaries: [], total: 5, offset: 0, limit: 2, next: link(0) })]);
+    expect(await empty.client.searchAllListings({ query: 'widget', limit: 2, maxItems: 100 })).toMatchObject({ pages: 1, complete: false });
+    expect(empty.calls).toHaveLength(2);
+
+    // A next link pointing back: stop instead of reading the same page forever, and never keep a duplicate.
+    const repeat = json({ itemSummaries: [summary(1), summary(2)], total: 50, offset: 0, limit: 2, next: link(0) });
+    const looping = browse([repeat, repeat, repeat]);
+    const result = await looping.client.searchAllListings({ query: 'widget', limit: 2, maxItems: 100 });
+    expect(result).toMatchObject({ pages: 1, complete: false });
+    expect(result.listings).toHaveLength(2);
+  });
+
+  it('de-duplicates listings that move between pages', async () => {
+    const link = (offset: number) => `https://api.sandbox.ebay.com/buy/browse/v1/item_summary/search?limit=2&offset=${offset}`;
+    const { client } = browse([
+      json({ itemSummaries: [summary(1), summary(2)], total: 3, offset: 0, limit: 2, next: link(2) }),
+      json({ itemSummaries: [summary(2), summary(3)], total: 3, offset: 2, limit: 2 })
+    ]);
+    const result = await client.searchAllListings({ query: 'widget', limit: 2, maxItems: 10 });
+    expect(result.listings.map((listing) => listing.legacyItemId)).toEqual(['11000000001', '11000000002', '11000000003']);
+    expect(result.complete).toBe(true);
+  });
+
+  it('reports a walk stopped by eBay\'s 10 000-item window as incomplete', async () => {
+    const replies: Reply[] = [];
+    for (let offset = 0; offset < 10_000; offset += 200) {
+      const rows = Array.from({ length: 200 }, (_, index) =>
+        summary(index, { itemId: `v1|${offset + index}|0`, legacyItemId: String(offset + index + 1) })
+      );
+      replies.push(json({ itemSummaries: rows, total: 50_000, offset, limit: 200, next: `https://api.sandbox.ebay.com/x?limit=200&offset=${offset + 200}` }));
+    }
+    const { client } = browse(replies);
+    const result = await client.searchAllListings({ query: 'widget', maxItems: 20_000 });
+    expect(result.pages).toBe(50);
+    expect(result.listings).toHaveLength(10_000);
+    expect(result.complete).toBe(false);
+
+    const { client: single } = browse([
+      json({ itemSummaries: [summary(1)], total: 50_000, offset: 9_800, limit: 200, next: 'https://api.sandbox.ebay.com/x?limit=200&offset=10000' })
+    ]);
+    const page = await single.searchListings({ query: 'widget', pageToken: '9800', limit: 200 });
+    expect(page).toMatchObject({ nextPageToken: null, windowExhausted: true });
+  });
+
   it('refuses a seller page where eBay dropped the seller filter', async () => {
     const { client, calls } = browse([json({ itemSummaries: [summary(1)], warnings: [{ errorId: 12003, message: 'invalid seller' }] })]);
     const error = await caught(client.sellerListings({ seller: 'example_unknown_seller' }));
@@ -312,6 +359,56 @@ describe('Sell Fulfillment orders', () => {
     expect(result!.lines[0]!.unitPrice).toEqual({ value: '25.00', currency: 'USD' });
   });
 
+  it('reports refunds as unknown, not zero, when a refund status is missing or unrecognized', async () => {
+    const refund = (refundStatus?: string) => ({
+      refundId: '5000000009',
+      ...(refundStatus === undefined ? {} : { refundStatus }),
+      amount: { value: '2.00', currency: 'USD' }
+    });
+    const { client } = setup([
+      json({
+        orders: [
+          order({ orderId: '11-00001-00011', paymentSummary: { refunds: [refund()] } }),
+          order({ orderId: '11-00001-00012', paymentSummary: { refunds: [refund('SOMETHING_NEW')] } }),
+          order({ orderId: '11-00001-00013', paymentSummary: { refunds: [refund('PENDING')] } }),
+          order({ orderId: '11-00001-00014', paymentSummary: { refunds: [] } })
+        ]
+      })
+    ]);
+    const { orders } = await client.forUser({ token: userToken() }).getOrders();
+    expect(orders.map((entry) => entry.amounts.refunded)).toEqual([
+      null,
+      null,
+      { value: '0.00', currency: 'USD' },
+      { value: '0.00', currency: 'USD' }
+    ]);
+  });
+
+  it('derives the subtotal from line costs when eBay omits it, and reads an empty tax list as zero', async () => {
+    const base = order();
+    const line = (base['lineItems'] as Record<string, unknown>[])[0]!;
+    const { client } = setup([
+      json({
+        orders: [
+          order({
+            pricingSummary: { total: { value: '61.25', currency: 'USD' } },
+            lineItems: [
+              { ...line, taxes: [], ebayCollectAndRemitTaxes: [] },
+              { ...line, lineItemId: '10000000002', lineItemCost: { value: '7.25', currency: 'USD' } }
+            ]
+          }),
+          order({ orderId: '11-00001-00021' })
+        ]
+      })
+    ]);
+    const [derived, reported] = (await client.forUser({ token: userToken() }).getOrders()).orders;
+    expect(derived!.amounts.priceSubtotal).toEqual({ value: '57.25', currency: 'USD', convertedFrom: null });
+    expect(derived!.amounts.priceSubtotalSource).toBe('lines');
+    expect(derived!.lines[0]!.tax).toEqual({ value: '0.00', currency: 'USD' });
+    expect(derived!.lines[0]!.collectAndRemitTax).toEqual({ value: '0.00', currency: 'USD' });
+    expect(reported!.amounts.priceSubtotalSource).toBe('ebay');
+  });
+
   it('fails the page on a malformed order instead of skipping it', async () => {
     const { client } = setup([
       json({ orders: [order(), order({ orderId: '11-00001-00002', pricingSummary: { total: { value: 54.0, currency: 'USD' } } })] })
@@ -331,6 +428,22 @@ describe('Sell Fulfillment orders', () => {
     expect(result.orders.map((entry) => entry.orderId)).toEqual(['11-00001-00001', '11-00001-00002']);
     expect(result).toMatchObject({ pages: 2, complete: true, watermark: '2026-05-25T00:00:00.000Z' });
     expect(calls[1]!.url.searchParams.get('offset')).toBe('2');
+  });
+
+  it('gives no watermark for a partial walk, and pages one at a time through iterateOrders', async () => {
+    const page = (orders: unknown[], offset: number) =>
+      json({ orders, offset, limit: 1, total: 3, next: 'https://api.sandbox.ebay.com/sell/fulfillment/v1/order?offset=x' });
+    const later = order({ orderId: '11-00001-00002', lastModifiedDate: '2026-05-30T00:00:00.000Z' });
+    const partial = setup([page([later], 0)]);
+    const result = await partial.client.forUser({ token: userToken() }).listOrders({ limit: 1, maxPages: 1 });
+    // The one order read is the latest, but older ones on later pages were not read: no resume point.
+    expect(result).toMatchObject({ pages: 1, complete: false, watermark: null });
+
+    const walk = setup([page([order()], 0), page([later], 1), json({ orders: [], offset: 2, limit: 1, total: 3 })]);
+    const offsets: number[] = [];
+    for await (const each of walk.client.forUser({ token: userToken() }).iterateOrders({ limit: 1 })) offsets.push(each.offset);
+    expect(offsets).toEqual([0, 1, 2]);
+    expect(walk.calls.map((call) => call.url.searchParams.get('offset'))).toEqual(['0', '1', '2']);
   });
 
   it('reads shipments and returns null for an unknown order', async () => {
@@ -491,12 +604,47 @@ describe('Trading reads (watch list and won items)', () => {
       linesTotal: { value: '30.30', currency: 'USD' }
     });
     expect(result.purchases[1]).toMatchObject({
-      key: 'txn:9003',
+      key: 'line:110000000301-9003',
       orderId: null,
       orderTotal: null,
-      linesTotal: { value: '0.10', currency: 'USD' }
+      linesTotal: { value: '0.10', currency: 'USD' },
+      shippingCost: { value: '0.20', currency: 'USD' }
     });
     expect(result.purchases[1]!.lines[0]!.shippingCost).toEqual({ value: '0.20', currency: 'USD', convertedFrom: null });
+    // A multi-line checkout with no order-level shipping figure: per-line costs are not added up.
+    expect(result.purchases[0]!.shippingCost).toBeNull();
+  });
+
+  it('keeps distinct auction wins that share TransactionID 0', async () => {
+    // eBay gives every auction win TransactionID 0: only OrderLineItemID (or ItemID) tells them apart.
+    const win = (itemId: string, lineId: string | null, price: string, tax = '') =>
+      `<OrderTransaction><Transaction><TransactionID>0</TransactionID>${lineId ? `<OrderLineItemID>${lineId}</OrderLineItemID>` : ''}<QuantityPurchased>1</QuantityPurchased><TransactionPrice currencyID="USD">${price}</TransactionPrice><TotalTransactionPrice currencyID="USD">${price}</TotalTransactionPrice>${tax}<Item><ItemID>${itemId}</ItemID></Item></Transaction></OrderTransaction>`;
+    const salesTax = (value: string) => `<ShippingDetails><SalesTax><SalesTaxAmount currencyID="USD">${value}</SalesTaxAmount></SalesTax></ShippingDetails>`;
+    const won = tradingAck(
+      'GetMyeBayBuying',
+      `<WonList><OrderTransactionArray>${win('110000000401', '110000000401-0', '5.00', salesTax('0.40'))}${win('110000000402', '110000000402-0', '6.00')}${win('110000000403', null, '7.00')}${win('110000000404', null, '8.00')}${win('110000000401', '110000000401-0', '5.00', salesTax('0.40'))}</OrderTransactionArray><PaginationResult><TotalNumberOfPages>1</TotalNumberOfPages></PaginationResult></WonList>`
+    );
+    const { client } = setup([xml(won)]);
+    const { purchases } = await client.forUser({ token: userToken() }).getPurchases();
+    // Four distinct wins; the fifth entry repeats the first and is kept once.
+    expect(purchases.map((purchase) => purchase.key)).toEqual([
+      'line:110000000401-0',
+      'line:110000000402-0',
+      'line:110000000403-0',
+      'line:110000000404-0'
+    ]);
+    expect(purchases.map((purchase) => purchase.lines[0]!.transactionId)).toEqual(['0', '0', '0', '0']);
+    expect(purchases[0]!.salesTax).toEqual({ value: '0.40', currency: 'USD' });
+    expect(purchases[1]!.salesTax).toBeNull();
+  });
+
+  it('refuses a won line it could not tell apart from another', async () => {
+    const won = tradingAck(
+      'GetMyeBayBuying',
+      '<WonList><OrderTransactionArray><OrderTransaction><Transaction><TransactionID>0</TransactionID><QuantityPurchased>1</QuantityPurchased></Transaction></OrderTransaction></OrderTransactionArray></WonList>'
+    );
+    const { client } = setup([xml(won)]);
+    expect((await caught(client.forUser({ token: userToken() }).getPurchases())).kind).toBe('invalid_response');
   });
 
   it('fails loudly on a malformed purchase', async () => {

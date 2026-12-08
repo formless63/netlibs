@@ -127,8 +127,12 @@ export interface EbaySearchPage {
   /** The offset of this page. */
   offset: number | null;
   limit: number | null;
-  /** Pass back as `pageToken` for the next page; null on the last page. */
+  /** Pass back as `pageToken` for the next page; null on the last page or at the end of eBay's window. */
   nextPageToken: string | null;
+  /** True when eBay has more results but its 10 000-item window ends here: narrow the search to see them. */
+  windowExhausted: boolean;
+  /** Rows eBay returned, readable or not. */
+  rows: number;
   warnings: EbaySearchWarning[];
 }
 
@@ -366,11 +370,10 @@ export function mapItem(raw: z.infer<typeof itemSchema>): EbayItem {
 }
 
 /** The next offset, from eBay's `next` link, else `offset + returned`. */
-function nextToken(next: string | undefined, offset: number | null, returned: number): string | null {
+function nextOffset(next: string | undefined, offset: number | null, returned: number): number | null {
   if (!next) return null;
-  const linked = /[?&]offset=(\d{1,6})(?:&|$)/.exec(next)?.[1];
-  const value = linked !== undefined ? Number(linked) : (offset ?? 0) + returned;
-  return value > EBAY_SEARCH_MAX_OFFSET ? null : String(value);
+  const linked = /[?&]offset=(\d{1,9})(?:&|$)/.exec(next)?.[1];
+  return linked !== undefined ? Number(linked) : (offset ?? 0) + returned;
 }
 
 export function mapSearchPage(
@@ -385,12 +388,16 @@ export function mapSearchPage(
     else skipped(index);
   });
   const offset = body.offset ?? null;
+  const next = nextOffset(body.next, offset, rows.length);
+  const windowExhausted = next !== null && next > EBAY_SEARCH_MAX_OFFSET;
   return {
     listings,
     total: body.total ?? null,
     offset,
     limit: body.limit ?? null,
-    nextPageToken: nextToken(body.next, offset, rows.length),
+    nextPageToken: next === null || windowExhausted ? null : String(next),
+    windowExhausted,
+    rows: rows.length,
     warnings: (body.warnings ?? []).map((warning) => ({
       errorId: warning.errorId ?? null,
       message: nonEmpty(warning.message)

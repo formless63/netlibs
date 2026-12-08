@@ -44,15 +44,23 @@ export interface SendInput {
 
 export interface Transport {
   readonly maxResponseBytes: number;
-  /** Adds a credential to strip from any provider text that reaches an error. */
-  addSecret(value: string): void;
-  safeText(text: string, maxLength?: number): string;
+  /** A keyset credential, stripped from every error for the client's life. */
+  addKeysetSecret(value: string): void;
+  /** The current application token, stripped from every error; only the last two are kept. */
+  rememberAppToken(value: string): void;
+  /** How many credentials are held for redaction: bounded, whatever the client's lifetime. */
+  secretCount(): number;
+  /** Provider text made safe; `extra` names the credentials of the call at hand (a user's tokens). */
+  safeText(text: string, extra?: readonly string[], maxLength?: number): string;
   send(input: SendInput): Promise<HttpResult>;
   /** A REST or OAuth refusal as an `EbayError`. */
-  refusal(result: HttpResult, operation: string, code?: EbayErrorCode): EbayError;
+  refusal(result: HttpResult, operation: string, extra?: readonly string[]): EbayError;
   /** Parses a 2xx JSON answer with `schema`, or throws. Non-2xx answers become `refusal`. */
-  json<T extends z.ZodType>(result: HttpResult, operation: string, schema: T): z.output<T>;
+  json<T extends z.ZodType>(result: HttpResult, operation: string, schema: T, extra?: readonly string[]): z.output<T>;
 }
+
+/** Application tokens kept for redaction: the current one and the one before it. */
+const APP_TOKENS_KEPT = 2;
 
 export function createTransport(options: TransportOptions): Transport {
   const userFetch: FetchLike = options.fetch ?? ((url, init) => globalThis.fetch(url, init));
@@ -75,8 +83,12 @@ export function createTransport(options: TransportOptions): Transport {
     });
   };
   const maxResponseBytes = options.maxResponseBytes ?? 8 * 1024 * 1024;
-  const secrets = new Set<string>();
-  const safeText = (text: string, maxLength?: number): string => safeProviderText(text, [...secrets], maxLength);
+  // Redaction is scoped: keyset credentials and recent application tokens here, a user's tokens passed
+  // per call by that user's client. Nothing accumulates across users or token renewals.
+  const keyset = new Set<string>();
+  const appTokens: string[] = [];
+  const safeText = (text: string, extra: readonly string[] = [], maxLength?: number): string =>
+    safeProviderText(text, [...keyset, ...appTokens, ...extra], maxLength);
 
   let http;
   try {
@@ -96,7 +108,7 @@ export function createTransport(options: TransportOptions): Transport {
     throw error;
   }
 
-  const refusal: Transport['refusal'] = (result, operation, code) => {
+  const refusal: Transport['refusal'] = (result, operation, extra = []) => {
     let body: unknown = null;
     try {
       body = result.text === '' ? null : JSON.parse(result.text);
@@ -109,7 +121,7 @@ export function createTransport(options: TransportOptions): Transport {
     let text = '';
     const errors = Array.isArray(record['errors']) ? (record['errors'] as unknown[]) : [];
     const first = typeof errors[0] === 'object' && errors[0] !== null ? (errors[0] as Record<string, unknown>) : null;
-    let errorCode = code;
+    let errorCode: EbayErrorCode | undefined;
     if (first) {
       const errorId = first['errorId'];
       if (typeof errorId === 'number' && Number.isSafeInteger(errorId)) {
@@ -119,13 +131,13 @@ export function createTransport(options: TransportOptions): Transport {
       const message = first['message'];
       if (typeof message === 'string') text = message;
     } else if (typeof record['error'] === 'string') {
-      providerCode = safeText(record['error'], 64);
+      providerCode = safeText(record['error'], extra, 64);
       if (OAUTH_AUTH_ERRORS.has(record['error'])) kind = 'unauthorized';
       if (record['error'] === 'invalid_grant' && operation === 'oauth.refresh') errorCode = 'consent_required';
       const description = record['error_description'];
       text = typeof description === 'string' ? description : record['error'];
     }
-    const detail = text === '' ? '' : `: ${safeText(text)}`;
+    const detail = text === '' ? '' : `: ${safeText(text, extra)}`;
     return new EbayError({
       kind,
       message: `eBay refused ${operation} (HTTP ${result.status})${detail}`,
@@ -139,9 +151,15 @@ export function createTransport(options: TransportOptions): Transport {
 
   return {
     maxResponseBytes,
-    addSecret(value) {
-      if (value !== '') secrets.add(value);
+    addKeysetSecret(value) {
+      if (value !== '') keyset.add(value);
     },
+    rememberAppToken(value) {
+      if (value === '' || appTokens.includes(value)) return;
+      appTokens.push(value);
+      if (appTokens.length > APP_TOKENS_KEPT) appTokens.shift();
+    },
+    secretCount: () => keyset.size + appTokens.length,
     safeText,
     send(input) {
       const marker = input.form ? 'form' : input.xml !== undefined ? 'xml' : null;
@@ -156,8 +174,8 @@ export function createTransport(options: TransportOptions): Transport {
       });
     },
     refusal,
-    json(result, operation, schema) {
-      if (result.status < 200 || result.status >= 300) throw refusal(result, operation);
+    json(result, operation, schema, extra = []) {
+      if (result.status < 200 || result.status >= 300) throw refusal(result, operation, extra);
       let body: unknown;
       try {
         body = JSON.parse(result.text);

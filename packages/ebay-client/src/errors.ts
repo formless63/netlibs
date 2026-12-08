@@ -15,7 +15,13 @@ export type EbayErrorCode =
    */
   | 'unknown_seller'
   /** A Trading call needs a numeric site id and the configured marketplace has none. */
-  | 'marketplace_unsupported';
+  | 'marketplace_unsupported'
+  /**
+   * `onTokenRefreshed` rejected. The refreshed token was not adopted: the previous one stays current,
+   * so the next call refreshes again and offers the new token again. The caller's own error is not
+   * attached.
+   */
+  | 'token_store_failed';
 
 export class EbayError extends ProviderError {
   readonly code: EbayErrorCode | null;

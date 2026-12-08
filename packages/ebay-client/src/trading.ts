@@ -5,6 +5,8 @@ import { childElement, childElements, parseXml, XmlParseError, type XmlElement }
 /** The Trading API schema version this client speaks. */
 export const EBAY_TRADING_COMPATIBILITY_LEVEL = '1489';
 export const EBAY_TRADING_PATH = '/ws/api.dll';
+/** The Trading calls this client makes. All are reads, so repeating one after a token refresh is safe. */
+export const EBAY_TRADING_READ_CALLS: ReadonlySet<string> = new Set(['GetMyeBayBuying']);
 
 /**
  * Trading `SiteID` per REST marketplace id. A Trading call on a marketplace not listed here is refused
@@ -226,19 +228,26 @@ export function mapWatchlist(
 
 /** One purchased line from the won list. Amounts are completed-transaction prices. */
 export interface EbayPurchaseLine {
+  /**
+   * The line's identity: `OrderLineItemID`, else `<ItemID>-<TransactionID>`. `TransactionID` alone is
+   * not unique: eBay gives every auction win `TransactionID` 0.
+   */
+  lineKey: string;
   transactionId: string;
   orderLineItemId: string | null;
   legacyItemId: string | null;
   title: string | null;
   sku: string | null;
   quantity: number | null;
-  /** `TransactionPrice`: the price of one unit. */
+  /** `TransactionPrice`: the price of one unit, not the line (multiply by `quantity`). */
   transactionPrice: EbayMoney | null;
   /** `TotalTransactionPrice`. */
   totalTransactionPrice: EbayMoney | null;
   /** `TotalPrice`. */
   totalPrice: EbayMoney | null;
+  /** `ShippingServiceSelected.ShippingServiceCost` of this transaction: the service the buyer chose. */
   shippingCost: EbayMoney | null;
+  /** `ShippingDetails.SalesTax.SalesTaxAmount`. */
   salesTax: EbayMoney | null;
   purchasedAt: string | null;
   paidAt: string | null;
@@ -248,7 +257,7 @@ export interface EbayPurchaseLine {
 
 /** One checkout: lines sharing an eBay `OrderID`, or a single line bought on its own. */
 export interface EbayPurchase {
-  /** `OrderID`, or `txn:<TransactionID>` for a line bought on its own. Stable across calls. */
+  /** `OrderID`, or `line:<lineKey>` for a line bought on its own. Stable across calls. */
   key: string;
   orderId: string | null;
   sellerUserId: string | null;
@@ -259,6 +268,14 @@ export interface EbayPurchase {
   orderSubtotal: EbayMoney | null;
   /** Derived: the exact sum of the lines' `totalTransactionPrice`, when every line has one and they share a currency. */
   linesTotal: EbayAmount | null;
+  /**
+   * The order's `ShippingServiceSelected.ShippingServiceCost`, else the single line's. Null for a
+   * multi-line checkout without an order figure: per-line costs are not added, since combined shipping
+   * can make the order's charge smaller than their sum.
+   */
+  shippingCost: EbayAmount | null;
+  /** Derived: the exact sum of the lines' `salesTax`, when every line has one and they share a currency. */
+  salesTax: EbayAmount | null;
   lines: EbayPurchaseLine[];
 }
 
@@ -279,10 +296,15 @@ function mapPurchaseLine(transaction: XmlElement): EbayPurchaseLine {
   const item = childElement(transaction, 'Item');
   const quantity = integer(childElement(transaction, 'QuantityPurchased'));
   if (quantity === undefined) throw new Malformed();
+  const orderLineItemId = textOf(childElement(transaction, 'OrderLineItemID'));
+  const legacyItemId = textOf(childElement(item, 'ItemID'));
+  // Without either, two auction wins (both TransactionID 0) could not be told apart.
+  if (orderLineItemId === null && legacyItemId === null) throw new Malformed();
   return {
+    lineKey: orderLineItemId ?? `${legacyItemId}-${transactionId}`,
     transactionId,
-    orderLineItemId: textOf(childElement(transaction, 'OrderLineItemID')),
-    legacyItemId: textOf(childElement(item, 'ItemID')),
+    orderLineItemId,
+    legacyItemId,
     title: textOf(childElement(item, 'Title')),
     sku: textOf(childElement(item, 'SKU')),
     quantity,
@@ -321,9 +343,9 @@ export function mapWonListPage(root: XmlElement, pageNumber: number): { entries:
 }
 
 /**
- * Groups won-list entries into purchases, in first-seen order. A line seen twice (eBay can repeat one
- * across pages while the list changes) is kept once. Throws `invalid_response` on a malformed line:
- * silently dropping a purchase would lose it.
+ * Groups won-list entries into purchases, in first-seen order. A line seen twice (same `lineKey`: eBay
+ * can repeat one across pages while the list changes) is kept once; distinct lines are never merged.
+ * Throws `invalid_response` on a malformed line: silently dropping a purchase would lose it.
  */
 export function groupPurchases(entries: readonly WonEntry[], operation: string): EbayPurchase[] {
   const groups = new Map<string, { order: XmlElement | null; lines: EbayPurchaseLine[] }>();
@@ -338,9 +360,9 @@ export function groupPurchases(entries: readonly WonEntry[], operation: string):
         if (error instanceof Malformed) throw invalidResponse(operation, `the eBay answer to ${operation} has a malformed purchase`, 200);
         throw error;
       }
-      if (seen.has(line.transactionId)) continue;
-      seen.add(line.transactionId);
-      const key = orderId ?? `txn:${line.transactionId}`;
+      if (seen.has(line.lineKey)) continue;
+      seen.add(line.lineKey);
+      const key = orderId ?? `line:${line.lineKey}`;
       const group = groups.get(key) ?? { order: entry.order, lines: [] };
       group.order ??= entry.order;
       group.lines.push(line);
@@ -350,9 +372,11 @@ export function groupPurchases(entries: readonly WonEntry[], operation: string):
   return [...groups].map(([key, { order, lines }]) => {
     let orderTotal: EbayMoney | null;
     let orderSubtotal: EbayMoney | null;
+    let orderShipping: EbayMoney | null;
     try {
       orderTotal = requireMoney(childElement(order, 'Total'));
       orderSubtotal = requireMoney(childElement(order, 'Subtotal'));
+      orderShipping = requireMoney(path(order, 'ShippingServiceSelected', 'ShippingServiceCost'));
     } catch (error) {
       if (error instanceof Malformed) throw invalidResponse(operation, `the eBay answer to ${operation} has a malformed purchase`, 200);
       throw error;
@@ -361,15 +385,23 @@ export function groupPurchases(entries: readonly WonEntry[], operation: string):
     const linesTotal = totals.every((total) => total !== null)
       ? sumAmounts(totals.map((total) => ({ value: total.value, currency: total.currency })))
       : null;
+    const single = lines.length === 1 ? lines[0] : undefined;
+    const shipping = orderShipping ?? single?.shippingCost ?? null;
+    const taxes = lines.map((line) => line.salesTax);
+    const salesTax = taxes.every((tax) => tax !== null)
+      ? sumAmounts(taxes.map((tax) => ({ value: tax.value, currency: tax.currency })))
+      : null;
     const dates = lines.map((line) => line.purchasedAt).filter((value) => value !== null).sort();
     return {
       key,
-      orderId: key.startsWith('txn:') ? null : key,
+      orderId: key.startsWith('line:') ? null : key,
       sellerUserId: lines.find((line) => line.sellerUserId !== null)?.sellerUserId ?? null,
       createdAt: iso(childElement(order, 'CreatedTime')) ?? dates[0] ?? null,
       orderTotal,
       orderSubtotal,
       linesTotal,
+      shippingCost: shipping ? { value: shipping.value, currency: shipping.currency } : null,
+      salesTax,
       lines
     };
   });

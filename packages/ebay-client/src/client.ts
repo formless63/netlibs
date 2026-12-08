@@ -4,7 +4,6 @@ import {
   checkItemId,
   checkLegacyItemId,
   EBAY_SEARCH_MAX_LIMIT,
-  EBAY_SEARCH_MAX_OFFSET,
   EBAY_WARNING_UNKNOWN_SELLER,
   itemSchema,
   mapItem,
@@ -53,6 +52,7 @@ import {
 import {
   EBAY_TRADING_COMPATIBILITY_LEVEL,
   EBAY_TRADING_PATH,
+  EBAY_TRADING_READ_CALLS,
   EBAY_TRADING_SITE_IDS,
   EBAY_WATCHLIST_MAX_PER_PAGE,
   EBAY_WON_LIST_MAX_DAYS,
@@ -68,7 +68,7 @@ import {
   type EbayWatchlistItem,
   type TradingPage
 } from './trading.ts';
-import { createTransport } from './transport.ts';
+import { createTransport, type Transport } from './transport.ts';
 
 export interface EbayClientOptions {
   /** Required, never defaulted: pointing at production must be deliberate. */
@@ -148,11 +148,11 @@ export interface EbayOrdersPage {
 export interface EbayOrdersResult {
   orders: EbayOrder[];
   pages: number;
-  /** False when `maxPages` stopped the walk early. */
+  /** False when `maxPages` stopped the walk early, or eBay's offsets stopped advancing. */
   complete: boolean;
   /**
-   * The latest `lastModifiedAt` seen. Pass it as `modifiedSince` next time: the bound is inclusive, so
-   * the boundary order is read again rather than missed.
+   * The latest `lastModifiedAt` seen, only when `complete`; null otherwise (a partial walk is no safe
+   * resume point). Pass it, less an overlap margin, as `modifiedSince` next time: see the README.
    */
   watermark: string | null;
 }
@@ -172,6 +172,11 @@ export interface EbayUserClient {
   refresh(options?: RequestOptions): Promise<EbayUserToken>;
   /** One page of the seller's orders (Sell Fulfillment). Needs the `sell.fulfillment.readonly` scope. */
   getOrders(query?: EbayOrdersQuery, options?: RequestOptions): Promise<EbayOrdersPage>;
+  /**
+   * Page by page, up to `maxPages` (default 50), so each page can be stored before the next is read.
+   * The walk is complete when the last page yielded has `nextOffset: null`.
+   */
+  iterateOrders(query?: Omit<EbayOrdersQuery, 'offset'> & { maxPages?: number }, options?: RequestOptions): AsyncIterable<EbayOrdersPage>;
   /** Every page, up to `maxPages` (default 50). Orders are de-duplicated by id. */
   listOrders(query?: Omit<EbayOrdersQuery, 'offset'> & { maxPages?: number }, options?: RequestOptions): Promise<EbayOrdersResult>;
   /** Null when eBay does not know the order. */
@@ -261,6 +266,11 @@ function positiveInt(value: number | undefined, fallback: number, max: number, l
  * (Trading takes every call as a POST). Nothing is stored: user tokens belong to the caller.
  */
 export function createEbayClient(options: EbayClientOptions): EbayClient {
+  return createEbayClientWithTransport(options).client;
+}
+
+/** @internal The client and its transport, so tests can check how many credentials redaction holds. */
+export function createEbayClientWithTransport(options: EbayClientOptions): { client: EbayClient; transport: Transport } {
   if (!EBAY_ENVIRONMENTS.includes(options?.environment)) {
     throw invalidInput('the eBay environment must be "production" or "sandbox"');
   }
@@ -290,15 +300,17 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
   });
   const basicValue = asciiBase64(`${clientId}:${clientSecret}`);
   const basic = `Basic ${basicValue}`;
-  transport.addSecret(clientSecret);
-  transport.addSecret(basicValue);
+  transport.addKeysetSecret(clientSecret);
+  transport.addKeysetSecret(basicValue);
 
-  async function tokenRequest(operation: string, form: Record<string, string>, signal: AbortSignal | undefined) {
+  async function tokenRequest(
+    operation: string,
+    form: Record<string, string>,
+    secrets: readonly string[],
+    signal: AbortSignal | undefined
+  ) {
     const result = await transport.send({ operation, path: EBAY_TOKEN_PATH, headers: { authorization: basic }, form, signal });
-    const token = transport.json(result, operation, tokenResponseSchema);
-    transport.addSecret(token.access_token);
-    if (token.refresh_token) transport.addSecret(token.refresh_token);
-    return token;
+    return transport.json(result, operation, tokenResponseSchema, secrets);
   }
 
   /* ---------------------------------------------------------------- application token */
@@ -312,7 +324,8 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
     // that gives up does not fail the others.
     appExchange ??= (async () => {
       try {
-        const token = await tokenRequest('oauth.applicationToken', { grant_type: 'client_credentials', scope: EBAY_SCOPE_BASE }, undefined);
+        const token = await tokenRequest('oauth.applicationToken', { grant_type: 'client_credentials', scope: EBAY_SCOPE_BASE }, [], undefined);
+        transport.rememberAppToken(token.access_token);
         appToken = { value: token.access_token, expiresAt: now() + token.expires_in * 1000 };
         return appToken;
       } finally {
@@ -356,22 +369,39 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
     // eBay wants every offset to be a multiple of the page size, so the size stays fixed.
     const limit = positiveInt(rest.limit, Math.min(EBAY_SEARCH_MAX_LIMIT, maxItems), EBAY_SEARCH_MAX_LIMIT, 'the eBay search limit');
     const listings: EbayListingSummary[] = [];
+    const seen = new Set<string>();
     const warnings: EbaySearchWarning[] = [];
     let pageToken: string | null = null;
+    let offset = 0;
     let total: number | null = null;
     let pages = 0;
+    const done = (complete: boolean): EbaySearchAllResult => ({
+      listings: listings.slice(0, maxItems),
+      total,
+      pages,
+      warnings,
+      complete: complete && listings.length <= maxItems
+    });
     for (;;) {
       const page = await search({ ...rest, limit, pageToken }, signal);
       pages += 1;
       check(page);
       total ??= page.total;
-      listings.push(...page.listings);
       warnings.push(...page.warnings);
-      pageToken = page.nextPageToken;
-      if (pageToken === null) return { listings: listings.slice(0, maxItems), total, pages, warnings, complete: listings.length <= maxItems };
-      if (listings.length >= maxItems || Number(pageToken) > EBAY_SEARCH_MAX_OFFSET) {
-        return { listings: listings.slice(0, maxItems), total, pages, warnings, complete: false };
+      // A listing can come back twice when the result set shifts between pages; keep the first.
+      for (const listing of page.listings) {
+        if (seen.has(listing.itemId)) continue;
+        seen.add(listing.itemId);
+        listings.push(listing);
       }
+      if (page.nextPageToken === null) return done(!page.windowExhausted);
+      if (listings.length >= maxItems) return done(false);
+      // eBay said there is more but sent nothing, or pointed back: stop rather than loop.
+      if (page.rows === 0) return done(false);
+      const next = Number(page.nextPageToken);
+      if (next <= offset) return done(false);
+      offset = next;
+      pageToken = page.nextPageToken;
     }
   }
 
@@ -420,10 +450,19 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
     let current = parseEbayUserToken(session.token);
     const skewMs = session.refreshSkewMs ?? DEFAULT_REFRESH_SKEW_MS;
     if (!Number.isFinite(skewMs) || skewMs < 0) throw invalidInput('refreshSkewMs must be a non-negative number');
-    transport.addSecret(current.accessToken);
-    transport.addSecret(current.refreshToken);
     let refreshing: Promise<EbayUserToken> | null = null;
+    /** An access token eBay issued that the caller could not store, so it is not in use. */
+    let unstored: string | null = null;
+    /** The access token before the last refresh: a request still in flight may have sent it. */
+    let previousAccess: string | null = null;
     const copy = (token: EbayUserToken): EbayUserToken => ({ ...token, scopes: [...token.scopes] });
+    /** This user's credentials, for redaction. At most four, and gone with this client. */
+    const secrets = (): string[] => [
+      current.accessToken,
+      current.refreshToken,
+      ...(unstored === null ? [] : [unstored]),
+      ...(previousAccess === null ? [] : [previousAccess])
+    ];
 
     function refresh(signal: AbortSignal | undefined): Promise<EbayUserToken> {
       // One refresh for every concurrent caller, so a burst of calls is not a burst of logins.
@@ -441,11 +480,26 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
           const response = await tokenRequest(
             'oauth.refresh',
             { grant_type: 'refresh_token', refresh_token: current.refreshToken, scope: current.scopes.join(' ') },
+            secrets(),
             undefined
           );
           const next = userTokenFromResponse(response, { now: started, scopes: current.scopes, previous: current });
+          unstored = next.accessToken;
+          try {
+            await session.onTokenRefreshed?.(copy(next));
+          } catch {
+            // The caller could not store it: keep the previous token, so the next call refreshes and
+            // offers the new one again. The caller's error is not attached (it could hold anything).
+            throw new EbayError({
+              kind: 'unavailable',
+              code: 'token_store_failed',
+              message: 'onTokenRefreshed rejected; the refreshed eBay token was not adopted',
+              operation: 'oauth.refresh'
+            });
+          }
+          previousAccess = current.accessToken;
           current = next;
-          await session.onTokenRefreshed?.(copy(next));
+          unstored = null;
           return copy(next);
         } finally {
           refreshing = null;
@@ -459,8 +513,12 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
       return current.accessToken;
     }
 
-    /** Runs a user request; on an auth refusal, refreshes once and repeats it (reads only). */
-    async function asUser<T>(
+    /**
+     * Runs a READ as the user; on an auth refusal, refreshes once and sends it again. Only for reads:
+     * a write must never be sent twice. `restGet` and `tradingRead` are its only callers, and both
+     * refuse anything that is not a read.
+     */
+    async function readWithRefresh<T>(
       run: (accessToken: string) => Promise<T>,
       refused: (value: T) => boolean,
       signal: AbortSignal | undefined
@@ -473,15 +531,17 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
     }
 
     const restGet = (operation: string, path: string, query: Record<string, string>, signal: AbortSignal | undefined) =>
-      asUser(
-        (accessToken) => transport.send({ operation, path, query, headers: { authorization: `Bearer ${accessToken}` }, signal }),
+      readWithRefresh(
+        (accessToken) =>
+          transport.send({ operation, method: 'GET', path, query, headers: { authorization: `Bearer ${accessToken}` }, signal }),
         (result) => result.status === 401,
         signal
       );
 
     const siteId = EBAY_TRADING_SITE_IDS[marketplaceId];
 
-    async function trading(callName: string, operation: string, body: string, signal: AbortSignal | undefined) {
+    async function tradingRead(callName: string, operation: string, body: string, signal: AbortSignal | undefined) {
+      if (!EBAY_TRADING_READ_CALLS.has(callName)) throw invalidInput('only Trading read calls may be repeated after a refresh');
       if (siteId === undefined) {
         throw new EbayError({
           kind: 'invalid_input',
@@ -490,7 +550,7 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
           operation
         });
       }
-      const response = await asUser(
+      const response = await readWithRefresh(
         async (accessToken) => {
           const result = await transport.send({
             operation,
@@ -505,13 +565,13 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
             xml: body,
             signal
           });
-          if (result.status !== 200) throw transport.refusal(result, operation);
+          if (result.status !== 200) throw transport.refusal(result, operation, secrets());
           return readTradingResponse(result.text, callName, operation, transport.maxResponseBytes);
         },
         (answer) => answer.failure !== null && isTradingAuthFailure(answer.failure),
         signal
       );
-      if (response.failure) throw tradingFailureError(response.failure, operation, (text) => transport.safeText(text));
+      if (response.failure) throw tradingFailureError(response.failure, operation, (text) => transport.safeText(text, secrets()));
       return response.root;
     }
 
@@ -527,7 +587,7 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
       const pageNumber = positiveInt(input.pageNumber, 1, 100_000, 'the watch list page number');
       const perPage = positiveInt(input.entriesPerPage, 100, EBAY_WATCHLIST_MAX_PER_PAGE, 'entriesPerPage');
       const operation = 'trading.watchlist';
-      const root = await trading('GetMyeBayBuying', operation, watchlistRequest(pageNumber, perPage), signal);
+      const root = await tradingRead('GetMyeBayBuying', operation, watchlistRequest(pageNumber, perPage), signal);
       const { items, page, rows } = mapWatchlist(root, pageNumber, skipped(operation));
       return pageResult(items, page, perPage, rows);
     }
@@ -535,7 +595,7 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
     async function ordersPage(query: EbayOrdersQuery, signal: AbortSignal | undefined): Promise<EbayOrdersPage> {
       const operation = 'fulfillment.getOrders';
       const params = ordersQuery(query);
-      const body = transport.json(await restGet(operation, '/sell/fulfillment/v1/order', params, signal), operation, ordersPageSchema);
+      const body = transport.json(await restGet(operation, '/sell/fulfillment/v1/order', params, signal), operation, ordersPageSchema, secrets());
       const orders = (body.orders ?? []).map((raw) => {
         const parsed = orderSchema.safeParse(raw);
         // An unreadable order fails the page: skipping it would move a sync watermark past it.
@@ -549,39 +609,59 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
       return { orders, total, offset, limit, nextOffset: more && orders.length > 0 ? offset + orders.length : null };
     }
 
+    /**
+     * Pages one at a time, so a caller can store each page before the next is read. Ends after the last
+     * page, after `maxPages`, or when eBay's offsets stop advancing; in the last two cases the final
+     * page's `nextOffset` is not null.
+     */
+    async function* iterateOrders(
+      query: Omit<EbayOrdersQuery, 'offset'> & { maxPages?: number },
+      signal: AbortSignal | undefined
+    ): AsyncGenerator<EbayOrdersPage, void, undefined> {
+      const { maxPages: max, ...rest } = query;
+      const maxPages = positiveInt(max, 50, 10_000, 'maxPages');
+      let offset = 0;
+      for (let pages = 1; pages <= maxPages; pages += 1) {
+        const page = await ordersPage({ ...rest, limit: rest.limit ?? EBAY_ORDERS_MAX_LIMIT, offset }, signal);
+        yield page;
+        if (page.nextOffset === null || page.nextOffset <= offset) return;
+        offset = page.nextOffset;
+      }
+    }
+
     return {
       currentToken: () => copy(current),
       refresh: (requestOptions = {}) => refresh(requestOptions.signal),
       getOrders: (query = {}, requestOptions = {}) => ordersPage(query, requestOptions.signal),
+      iterateOrders: (query = {}, requestOptions = {}) => iterateOrders(query, requestOptions.signal),
       async listOrders(query = {}, requestOptions = {}) {
-        const { maxPages: max, ...rest } = query;
-        const maxPages = positiveInt(max, 50, 10_000, 'maxPages');
         const byId = new Map<string, EbayOrder>();
-        let watermark: string | null = null;
-        let offset = 0;
-        for (let pages = 1; ; pages += 1) {
-          const page = await ordersPage({ ...rest, limit: rest.limit ?? EBAY_ORDERS_MAX_LIMIT, offset }, requestOptions.signal);
+        let latest: string | null = null;
+        let pages = 0;
+        let complete = false;
+        for await (const page of iterateOrders(query, requestOptions.signal)) {
+          pages += 1;
           for (const order of page.orders) {
             if (!byId.has(order.orderId)) byId.set(order.orderId, order);
-            if (order.lastModifiedAt !== null && (watermark === null || order.lastModifiedAt > watermark)) watermark = order.lastModifiedAt;
+            if (order.lastModifiedAt !== null && (latest === null || order.lastModifiedAt > latest)) latest = order.lastModifiedAt;
           }
-          if (page.nextOffset === null) return { orders: [...byId.values()], pages, complete: true, watermark };
-          if (pages >= maxPages) return { orders: [...byId.values()], pages, complete: false, watermark };
-          offset = page.nextOffset;
+          complete = page.nextOffset === null;
         }
+        // A partial walk saw an arbitrary slice of the range: its latest date is not a safe resume point.
+        return { orders: [...byId.values()], pages, complete, watermark: complete ? latest : null };
       },
       async getOrder(orderId, requestOptions = {}) {
         const operation = 'fulfillment.getOrder';
         const path = `/sell/fulfillment/v1/order/${encodeURIComponent(checkOrderId(orderId))}`;
         const result = await restGet(operation, path, requestOptions.taxBreakdown ? { fieldGroups: 'TAX_BREAKDOWN' } : {}, requestOptions.signal);
         if (result.status === 404) return null;
-        return mapOrder(transport.json(result, operation, orderSchema));
+        return mapOrder(transport.json(result, operation, orderSchema, secrets()));
       },
       async getShippingFulfillments(orderId, requestOptions = {}) {
         const operation = 'fulfillment.getShippingFulfillments';
         const path = `/sell/fulfillment/v1/order/${encodeURIComponent(checkOrderId(orderId))}/shipping_fulfillment`;
         const result = await restGet(operation, path, {}, requestOptions.signal);
-        return mapFulfillments(transport.json(result, operation, fulfillmentsSchema));
+        return mapFulfillments(transport.json(result, operation, fulfillmentsSchema, secrets()));
       },
       getWatchlistPage: (input = {}, requestOptions = {}) => watchlistPage(input, requestOptions.signal),
       async getWatchlist(input = {}, requestOptions = {}) {
@@ -609,7 +689,7 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
         const operation = 'trading.wonList';
         const entries: ReturnType<typeof mapWonListPage>['entries'] = [];
         for (let pageNumber = 1; ; pageNumber += 1) {
-          const root = await trading('GetMyeBayBuying', operation, wonListRequest(pageNumber, perPage, days), requestOptions.signal);
+          const root = await tradingRead('GetMyeBayBuying', operation, wonListRequest(pageNumber, perPage, days), requestOptions.signal);
           const { entries: found, page } = mapWonListPage(root, pageNumber);
           entries.push(...found);
           const hasMore = page.totalPages !== null ? pageNumber < page.totalPages : found.length >= perPage;
@@ -621,7 +701,7 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
     };
   }
 
-  return {
+  const client: EbayClient = {
     environment,
     marketplaceId,
     consentUrl: (input) => buildConsentUrl({ environment, clientId, ruName }, input),
@@ -629,12 +709,12 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
       if (ruName === null) throw invalidInput('exchanging an eBay consent code needs the keyset RuName (ruName option)');
       const code = typeof input?.code === 'string' ? input.code.trim() : '';
       if (code === '' || code.length > 4096 || /[\u0000-\u001f\u007f]/.test(code)) throw invalidInput('the eBay authorization code is missing or malformed');
-      transport.addSecret(code);
       const scopes = checkScopes(input.scopes, [EBAY_SCOPE_BASE]);
       const started = now();
       const response = await tokenRequest(
         'oauth.exchangeCode',
         { grant_type: 'authorization_code', code, redirect_uri: ruName },
+        [code],
         requestOptions.signal
       );
       return userTokenFromResponse(response, { now: started, scopes });
@@ -664,4 +744,5 @@ export function createEbayClient(options: EbayClientOptions): EbayClient {
     },
     forUser
   };
+  return { client, transport };
 }

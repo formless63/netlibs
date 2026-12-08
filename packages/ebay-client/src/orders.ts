@@ -52,8 +52,13 @@ export interface EbayOrder {
   amounts: {
     /** What the buyer paid in total. */
     total: EbayMoney | null;
-    /** Item prices before discounts. */
+    /**
+     * Item prices before discounts. When eBay omits it, the exact sum of the lines' `lineItemCost`
+     * (then `convertedFrom` is null and `priceSubtotalSource` is `'lines'`).
+     */
     priceSubtotal: EbayMoney | null;
+    /** Where `priceSubtotal` came from: eBay's pricing summary, the line costs, or neither. */
+    priceSubtotalSource: 'ebay' | 'lines' | null;
     /** Negative, as eBay reports it. */
     priceDiscount: EbayMoney | null;
     deliveryCost: EbayMoney | null;
@@ -68,7 +73,11 @@ export interface EbayOrder {
     /** The amount final value fees were calculated on; not a fee. */
     feeBasis: EbayMoney | null;
     totalDueSeller: EbayMoney | null;
-    /** Derived: the sum of refunds eBay reports as `REFUNDED`. Null when refunds mix currencies. */
+    /**
+     * Derived: the sum of refunds eBay reports as `REFUNDED`; zero in the order's currency when there are
+     * none. Null when it cannot be known: a refund with a missing or unrecognized status, a completed
+     * refund without an amount, or refunds in mixed currencies.
+     */
     refunded: EbayAmount | null;
   };
   lines: EbayOrderLine[];
@@ -92,9 +101,12 @@ export interface EbayOrderLine {
   /** Derived: `lineItemCost / quantity`, exact, or null when it does not terminate. eBay reports no unit price. */
   unitPrice: EbayAmount | null;
   shippingCost: EbayMoney | null;
-  /** Derived: the sum of `taxes[]`. */
+  /** Derived: the sum of `taxes[]`; zero in the line's currency when eBay sends an empty list; null when absent. */
   tax: EbayAmount | null;
-  /** Derived: the sum of `ebayCollectAndRemitTaxes[]`: tax eBay collected and remits itself. Kept apart from `tax`. */
+  /**
+   * Derived: the sum of `ebayCollectAndRemitTaxes[]`: tax eBay collected and remits itself. Kept apart
+   * from `tax`. Zero for an empty list, null when absent.
+   */
   collectAndRemitTax: EbayAmount | null;
   refunds: Array<{ refundId: string | null; amount: EbayMoney | null; refundedAt: string | null }>;
   fulfillmentStatus: Status<EbayFulfillmentStatus>;
@@ -301,9 +313,12 @@ function status<T extends string>(known: readonly T[], value: string | undefined
   return (known as readonly string[]).includes(value) ? (value as T) : 'unrecognized';
 }
 
-function taxTotal(taxes: Array<z.infer<typeof taxSchema>> | undefined): EbayAmount | null {
-  const amounts = (taxes ?? []).flatMap((tax) => (tax.amount ? [{ value: tax.amount.value, currency: tax.amount.currency }] : []));
-  return sumAmounts(amounts);
+function taxTotal(taxes: Array<z.infer<typeof taxSchema>> | undefined, sibling: EbayAmount | null): EbayAmount | null {
+  if (taxes === undefined) return null;
+  // An empty list is eBay saying "no tax": zero in the line's currency, not unknown.
+  if (taxes.length === 0) return sibling ? zeroLike(sibling) : null;
+  const amounts = taxes.flatMap((tax) => (tax.amount ? [{ value: tax.amount.value, currency: tax.amount.currency }] : []));
+  return amounts.length === taxes.length ? sumAmounts(amounts) : null;
 }
 
 function mapLine(raw: z.infer<typeof lineSchema>): EbayOrderLine {
@@ -320,8 +335,8 @@ function mapLine(raw: z.infer<typeof lineSchema>): EbayOrderLine {
     total: money(raw.total),
     unitPrice: lineItemCost ? divideAmount(lineItemCost, raw.quantity) : null,
     shippingCost: money(raw.deliveryCost?.shippingCost),
-    tax: taxTotal(raw.taxes),
-    collectAndRemitTax: taxTotal(raw.ebayCollectAndRemitTaxes),
+    tax: taxTotal(raw.taxes, lineItemCost),
+    collectAndRemitTax: taxTotal(raw.ebayCollectAndRemitTaxes, lineItemCost),
     refunds: (raw.refunds ?? []).map((refund) => ({
       refundId: refund.refundId ?? null,
       amount: money(refund.amount),
@@ -331,6 +346,30 @@ function mapLine(raw: z.infer<typeof lineSchema>): EbayOrderLine {
     marketplaceId: nonEmpty(raw.listingMarketplaceId),
     soldFormat: nonEmpty(raw.soldFormat)
   };
+}
+
+/** Completed refunds, or null when any refund's outcome is unknown: a guess would misstate money. */
+function refundedTotal(refunds: readonly EbayRefund[], total: EbayAmount | null): EbayAmount | null {
+  const completed: EbayAmount[] = [];
+  for (const refund of refunds) {
+    if (refund.status === null || refund.status === 'unrecognized') return null;
+    if (refund.status !== 'REFUNDED') continue;
+    if (!refund.amount) return null;
+    completed.push({ value: refund.amount.value, currency: refund.amount.currency });
+  }
+  if (completed.length > 0) return sumAmounts(completed, true);
+  return total ? zeroLike(total) : null;
+}
+
+/** The exact sum of every line's `lineItemCost`; null when any is missing or currencies differ. */
+function linesSubtotal(lines: readonly EbayOrderLine[]): EbayMoney | null {
+  const costs: EbayAmount[] = [];
+  for (const line of lines) {
+    if (!line.lineItemCost) return null;
+    costs.push({ value: line.lineItemCost.value, currency: line.lineItemCost.currency });
+  }
+  const sum = sumAmounts(costs);
+  return sum ? { ...sum, convertedFrom: null } : null;
 }
 
 export function mapOrder(raw: z.infer<typeof orderSchema>): EbayOrder {
@@ -345,10 +384,7 @@ export function mapOrder(raw: z.infer<typeof orderSchema>): EbayOrder {
     refundedAt: iso(refund.refundDate)
   }));
   const total = money(pricing.total);
-  const completed = refunds.flatMap((refund) =>
-    refund.status === 'REFUNDED' && refund.amount ? [{ value: refund.amount.value, currency: refund.amount.currency }] : []
-  );
-  const refunded = completed.length > 0 ? sumAmounts(completed, true) : total ? zeroLike(total) : null;
+  const refunded = refundedTotal(refunds, total);
 
   let paidAt: string | null = null;
   for (const entry of payment.payments ?? []) {
@@ -361,6 +397,8 @@ export function mapOrder(raw: z.infer<typeof orderSchema>): EbayOrder {
     .find((candidate) => candidate !== undefined);
   const lines = raw.lineItems.map(mapLine);
   const marketplaceFee = money(raw.totalMarketplaceFee);
+  const reportedSubtotal = money(pricing.priceSubtotal);
+  const lineSubtotal = reportedSubtotal ? null : linesSubtotal(lines);
 
   return {
     orderId: raw.orderId,
@@ -383,7 +421,8 @@ export function mapOrder(raw: z.infer<typeof orderSchema>): EbayOrder {
     paidAt,
     amounts: {
       total,
-      priceSubtotal: money(pricing.priceSubtotal),
+      priceSubtotal: reportedSubtotal ?? lineSubtotal,
+      priceSubtotalSource: reportedSubtotal ? 'ebay' : lineSubtotal ? 'lines' : null,
       priceDiscount: money(pricing.priceDiscount),
       deliveryCost: money(pricing.deliveryCost),
       deliveryDiscount: money(pricing.deliveryDiscount),

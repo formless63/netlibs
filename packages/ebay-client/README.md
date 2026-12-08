@@ -16,7 +16,9 @@ const page = await ebay.searchListings({ query: 'brass lamp', filters: { priceMa
 const url = ebay.consentUrl({ state, scopes: [EBAY_SCOPE_BASE, EBAY_SCOPE_SELL_FULFILLMENT_READONLY] });
 const token = await ebay.exchangeCode({ code, scopes: [EBAY_SCOPE_BASE, EBAY_SCOPE_SELL_FULFILLMENT_READONLY] });
 const seller = ebay.forUser({ token, onTokenRefreshed: (next) => store(next) });
-const { orders, watermark } = await seller.listOrders({ modifiedSince: lastWatermark });
+const since = new Date(Date.parse(lastWatermark) - 15 * 60_000).toISOString(); // overlap: see "Incremental order sync"
+const { orders, complete, watermark } = await seller.listOrders({ modifiedSince: since });
+// Store `watermark` only when `complete`; it is null otherwise.
 ```
 
 ## API
@@ -32,7 +34,7 @@ Application token (Browse):
 | Method | Returns |
 | --- | --- |
 | `searchListings(input)` | One page: `listings`, `total`, `offset`, `limit`, `nextPageToken` (pass back as `pageToken`; null at the end), `warnings` |
-| `searchAllListings({ ...input, maxItems })` | Pages until `maxItems` or the end; `complete` says which |
+| `searchAllListings({ ...input, maxItems })` | Pages until `maxItems` or the end, de-duplicated by `itemId`; `complete` is false when `maxItems`, eBay's 10 000-item window, an empty page or a non-advancing `next` link stopped it |
 | `sellerListings({ seller, query?, categoryId?, filters?, sort?, limit?, pageToken? })` / `allSellerListings` | A seller's live listings |
 | `getItem(itemId)` / `getItemByLegacyId(legacyId, { legacyVariationId? })` | `EbayItem` or `null` when eBay does not know it |
 | `checkApplicationToken()` | `{ expiresAt }`: a cheap check that the keyset works |
@@ -66,7 +68,8 @@ User client (`forUser`):
 | Method | Returns |
 | --- | --- |
 | `getOrders(query?)` | One page of the seller's orders: `orders`, `total`, `offset`, `limit`, `nextOffset` |
-| `listOrders({ ...query, maxPages? })` | Every page (default cap 50), de-duplicated, with `complete` and `watermark` |
+| `iterateOrders({ ...query, maxPages? })` | An async iterable of pages, so each page can be stored before the next is read |
+| `listOrders({ ...query, maxPages? })` | Every page (default cap 50), de-duplicated, with `complete` and `watermark` (null unless `complete`) |
 | `getOrder(orderId, { taxBreakdown? })` | `EbayOrder` or `null` |
 | `getShippingFulfillments(orderId)` | The shipments the seller recorded |
 | `getWatchlistPage({ pageNumber?, entriesPerPage? })` / `getWatchlist({ maxPages? })` | The user's watch list |
@@ -83,15 +86,27 @@ filter only the last 90 days.
 The client stores nothing. The application token lives in memory and is renewed a minute before it expires;
 concurrent calls share one exchange, and a 401 triggers one more exchange and one repeat. A user client refreshes
 five minutes before expiry (one refresh for all concurrent calls), calls `onTokenRefreshed` with the new token and
-waits for it before continuing; a rejection there fails the call. On a 401 (REST) or an expired-token error (Trading)
+waits for it before continuing. If `onTokenRefreshed` rejects, the call fails with `EbayError` (`unavailable`, code
+`token_store_failed`; the caller's own error is not attached, as it may hold the token), and the new token is **not**
+adopted: the previous one stays current, so the next call refreshes again and offers the new token again. eBay keeps
+the previous access token valid until it expires, so nothing is lost. On a 401 (REST) or an expired-token error (Trading)
 it refreshes once and repeats the read. A refresh token that is expired, revoked or refused (`invalid_grant`) is
 `unauthorized` with code `consent_required`: only a new consent helps.
 
 ### Incremental order sync
 
-Pass the previous `watermark` as `modifiedSince`. eBay's date range is inclusive, so the boundary order is read again
-rather than missed; de-duplicate by `orderId`. A malformed order fails its whole page (`invalid_response`) instead
-of being skipped, so a watermark never moves past an order that was not read.
+Pass the previous `watermark`, less an overlap margin, as `modifiedSince`, and de-duplicate by `orderId` (re-reading
+an order is harmless; missing one is not). eBay's date range is inclusive, so the boundary order is read again.
+
+- `watermark` is null unless the walk was `complete`. A partial walk (stopped by `maxPages`) saw a slice of the
+  range in eBay's order, not the oldest changes first, so its latest date is not a safe resume point. Keep the
+  previous watermark, or page with `iterateOrders` and store progress yourself.
+- Overlap: eBay does not document how soon a changed order becomes visible to `lastmodifieddate`, and its Trading
+  guide notes that some order line items are recorded by back-end batch jobs, a short while after the sale. Start
+  each sync **15 minutes** before the last watermark. That margin is a recommendation, not an eBay figure; widen it
+  if orders turn up late.
+- A malformed order fails its whole page (`invalid_response`) instead of being skipped, so a watermark never moves
+  past an order that was not read.
 
 ## Money
 
@@ -104,8 +119,11 @@ The three kinds of price stay apart:
 - **Asking prices**: `askingPrice` and `currentBidPrice` on Browse listings, `currentPrice` on the watch list. A live
   listing's price, not a sale.
 - **Completed transactions**: order amounts and won-item prices. Fields marked "derived" (`unitPrice`, `refunded`,
-  `tax`, `collectAndRemitTax`, `linesTotal`) are exact sums or quotients of reported amounts in one currency; a
-  quotient that does not terminate, or a sum over mixed currencies, is `null`, never rounded or converted.
+  `tax`, `collectAndRemitTax`, `linesTotal`, a purchase's `salesTax`, and `priceSubtotal` when
+  `priceSubtotalSource` is `'lines'`) are exact sums or quotients of reported amounts in one currency; a quotient
+  that does not terminate, or a sum over mixed currencies, is `null`, never rounded or converted. An empty `taxes`
+  list is zero in the line's currency; an absent one is `null`. `refunded` is `null` when any refund's status is
+  missing or not one eBay documents: an unknown refund could be complete, so `"0.00"` would be a guess.
 - **Unavailable**: `null` means eBay did not state it. It is never `0`.
 
 `totalMarketplaceFee` (as `marketplaceFee`) is one aggregate of the fees deducted from the seller's payout; the
@@ -125,8 +143,9 @@ rows that fail validation are left out and reported to `onSkipped`; orders and p
 
 Credentials travel only in headers (`Authorization`, and Trading's `X-EBAY-API-IAF-TOKEN`) and in the form body of
 the token endpoint; never in a URL. https only, redirects refused. Errors hold no headers, URLs, bodies or causes,
-and provider text in them has the client secret, the Basic credential, every access and refresh token the client
-has seen and the consent code removed. Results carry no tokens, except the `EbayUserToken` values whose whole point
+and provider text in them has the client secret, the Basic credential, the last two application tokens, the consent
+code of that exchange and, in a user client's errors, that user's tokens removed. Redaction is scoped this way so a
+long-lived client serving many users holds a fixed handful of credentials, not every token it has ever seen. Results carry no tokens, except the `EbayUserToken` values whose whole point
 is to be stored by the caller. Order buyer data is reduced to the eBay user name and the ship-to country and region;
 addresses, emails, phone numbers, tax ids and gift messages are not copied.
 
@@ -177,6 +196,22 @@ Known eBay behaviour:
 - eBay is replacing seller user names of US users with an immutable user id for some applications
   (`seller.userId`); a listing may have `username: null`.
 
+## Changes from earlier integrations
+
+This package was extracted from an application's eBay integration and reshaped. A caller moving over should know:
+
+| Earlier behaviour | Now |
+| --- | --- |
+| Orders could be fetched with their shipping fulfillments in one call (`includeFulfillments`) | Dropped: call `getShippingFulfillments(orderId)` for the orders that need it. One request per order, so it stays the caller's choice |
+| A per-page callback (`onPage`) on the multi-page search, which could throw to stop it | Dropped: page with `searchListings` and `pageToken` when each page needs handling. Orders have `iterateOrders`, an async iterable of pages |
+| The order subtotal fell back to the line costs when eBay omitted it | Kept: `priceSubtotal` falls back to the exact sum of `lineItemCost`, and `priceSubtotalSource` says which was used |
+| Purchases carried summed shipping and sales tax, missing amounts counting as `"0.00"`, and a total built from items + shipping + tax when the order had none | Sales tax is summed per checkout (`salesTax`), `null` if any line lacks it. Shipping is the order's `ShippingServiceSelected` cost, or the single line's; per-line shipping is not added up for a combined checkout, as combined shipping can be less than the sum. No total is built: `orderTotal` is eBay's or `null`, `linesTotal` sums the lines' `totalTransactionPrice` |
+| Won-item shipping was read from the first of the item's offered shipping options | Read from the transaction's `ShippingServiceSelected.ShippingServiceCost`: the service the buyer chose |
+| Won-item `TransactionPrice` was treated as the line total | It is the price of one unit, as eBay documents; `totalTransactionPrice` is the line |
+| A purchase bought on its own was keyed `txn:<TransactionID>` | Lines are keyed by `OrderLineItemID`, else `ItemID-TransactionID` (`lineKey`), and such purchases `line:<lineKey>`: every auction win has `TransactionID` 0, so distinct wins were merged. A line with neither id fails the call |
+| A missing or unknown refund status counted as a completed refund | `refunded` is `null`; the refund itself keeps `status: null` or `'unrecognized'` and `statusRaw` |
+| The token callback was called without waiting for it | `onTokenRefreshed` is awaited; if it rejects, the previous token stays current (see "Tokens are the caller's") |
+
 ## Not supported
 
 - **Marketplace Insights** (sold-item search) is a restricted API that eBay grants case by case. This package does
@@ -192,6 +227,7 @@ token handling reused. Extension points, by API:
 
 | API | Use | Scope |
 | --- | --- | --- |
+| [Listing](https://developer.ebay.com/develop/api/sell/listing) | GraphQL `createListing` and listing queries (`sellerListings`, `sellerListingSearch`); `updateListing` and `relistListing` refuse Inventory API listings (`LSTNG_INVENTORY_LISTINGS_NOT_EDITABLE`) | `sell.listing`, `sell.listing.read` |
 | [Inventory](https://developer.ebay.com/api-docs/sell/inventory/static/overview.html) | Inventory items, offers, publish, `bulkMigrateListing` | `sell.inventory` |
 | [Trading](https://developer.ebay.com/devzone/xml/docs/reference/ebay/index.html) | `AddFixedPriceItem`, `ReviseFixedPriceItem`, `EndItem` for listings not made with the Inventory API | user token (IAF) |
 | [Taxonomy](https://developer.ebay.com/api-docs/commerce/taxonomy/static/overview.html) | Category suggestions, required aspects | application token |
