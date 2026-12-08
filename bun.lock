@@ -267,6 +267,13 @@
       "name": "@formless63/json-redact",
       "version": "0.1.0",
     },
+    "packages/market-research": {
+      "name": "@formless63/market-research",
+      "version": "0.1.0",
+      "dependencies": {
+        "zod": "^4.6.0",
+      },
+    },
     "packages/messy-table": {
       "name": "@formless63/messy-table",
       "version": "0.1.0",
@@ -648,6 +655,8 @@
     "@formless63/invoice-ninja-client": ["@formless63/invoice-ninja-client@workspace:packages/invoice-ninja-client"],
 
     "@formless63/json-redact": ["@formless63/json-redact@workspace:packages/json-redact"],
+
+    "@formless63/market-research": ["@formless63/market-research@workspace:packages/market-research"],
 
     "@formless63/messy-table": ["@formless63/messy-table@workspace:packages/messy-table"],
 

@@ -101,11 +101,15 @@
       ],
       "@formless63/invoice-ninja-client": [
         "./packages/invoice-ninja-client/src/index.ts"
+      ],
+      "@formless63/market-research": [
+        "./packages/market-research/src/index.ts"
       ]
     }
   },
   "include": [
     "packages/invoice-ninja-client/test",
+    "packages/market-research/test",
     "packages/smtp-email/test",
     "packages/s3-storage/test",
     "packages/cloudflare-dns/test",

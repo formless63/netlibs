@@ -33,6 +33,8 @@ choose it. The goals, in order:
   prefix (`ghp_`, `AKIA`, `xoxb-`, `tskey-`, `sk_live_` ...). The secret scanner flags the `synthetic-*` test
   values in some packages; those are known and fine.
 - **No credentials anywhere**: not in code, tests, docs, commit messages or CI logs.
+- **No tool or origin names.** Tracked files, commits and pull requests never name AI tools, models or vendors,
+  and never name the private projects code was taken from.
 - **Licences:** new runtime dependencies must be permissive (MIT, ISC, BSD, Apache-2.0, or similar) and
   maintained. Vendored code keeps its notice in `THIRD_PARTY_NOTICES.md`.
 - **Commits** use the maintainer's GitHub noreply identity (already configured) and carry no co-author or
