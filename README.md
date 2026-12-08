@@ -42,6 +42,7 @@ viewers, a rich-text editor and document utilities. Use one or combine several. 
 | [`s3-storage`](packages/s3-storage) | Store and stream private S3 objects, sign transfers and verify upload metadata |
 | [`smtp-email`](packages/smtp-email) | Send bounded transactional messages over SMTP |
 | [`invoice-ninja-client`](packages/invoice-ninja-client) | Read Invoice Ninja clients and invoices with exact amounts |
+| [`ebay-client`](packages/ebay-client) | Search eBay listings and read a user's orders, watch list and won items, with exact amounts (experimental) |
 
 ## Utilities
 

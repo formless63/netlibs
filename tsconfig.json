@@ -110,6 +110,9 @@
       ],
       "@formless63/product-extract": [
         "./packages/product-extract/src/index.ts"
+      ],
+      "@formless63/ebay-client": [
+        "./packages/ebay-client/src/index.ts"
       ]
     }
   },
@@ -117,6 +120,7 @@
     "packages/invoice-ninja-client/test",
     "packages/market-research/test",
     "packages/product-extract/test",
+    "packages/ebay-client/test",
     "packages/smtp-email/test",
     "packages/s3-storage/test",
     "packages/cloudflare-dns/test",
