@@ -336,6 +336,10 @@
         "zod": "^4.6.0",
       },
     },
+    "packages/resale-economics": {
+      "name": "@formless63/resale-economics",
+      "version": "0.1.0",
+    },
     "packages/s3-storage": {
       "name": "@formless63/s3-storage",
       "version": "0.1.0",
@@ -675,6 +679,8 @@
     "@formless63/registrar-namecheap": ["@formless63/registrar-namecheap@workspace:packages/registrar-namecheap"],
 
     "@formless63/registrar-spaceship": ["@formless63/registrar-spaceship@workspace:packages/registrar-spaceship"],
+
+    "@formless63/resale-economics": ["@formless63/resale-economics@workspace:packages/resale-economics"],
 
     "@formless63/s3-storage": ["@formless63/s3-storage@workspace:packages/s3-storage"],
 
