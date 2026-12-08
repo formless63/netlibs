@@ -134,6 +134,14 @@
       "name": "@formless63/domain-intel",
       "version": "0.1.0",
     },
+    "packages/ebay-client": {
+      "name": "@formless63/ebay-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
     "packages/editor-core": {
       "name": "@formless63/editor-core",
       "version": "0.3.0",
@@ -628,6 +636,8 @@
     "@formless63/dockhand-client": ["@formless63/dockhand-client@workspace:packages/dockhand-client"],
 
     "@formless63/domain-intel": ["@formless63/domain-intel@workspace:packages/domain-intel"],
+
+    "@formless63/ebay-client": ["@formless63/ebay-client@workspace:packages/ebay-client"],
 
     "@formless63/editor-core": ["@formless63/editor-core@workspace:packages/editor-core"],
 
