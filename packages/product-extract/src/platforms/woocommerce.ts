@@ -44,7 +44,8 @@ function priceBox(box: PageElement | null, ctx: AdapterContext): CandidateOffer 
   return amounts.length === 1 ? { price: amounts[0] } : {};
 }
 
-function variations(page: Page, form: PageElement, ctx: AdapterContext): CandidateVariant[] {
+/** `currency` is the one the page's own price markup states, if any; variation JSON has none. */
+function variations(page: Page, form: PageElement, ctx: AdapterContext, currency: string | null): CandidateVariant[] {
   const raw = form.attr('data-product_variations');
   // Above the store's variation threshold (30 by default) WooCommerce writes `false` and loads them by AJAX.
   if (!raw || raw.trim() === 'false') return [];
@@ -74,8 +75,8 @@ function variations(page: Page, form: PageElement, ctx: AdapterContext): Candida
     };
     const weight = ctx.amount(field(v, 'weight'));
     const offer: CandidateOffer = {
-      price: price === null ? null : { amount: price, currency: null },
-      regularPrice: regular === null ? null : { amount: regular, currency: null },
+      price: price === null ? null : { amount: price, currency },
+      regularPrice: regular === null ? null : { amount: regular, currency },
       availability: inStock === true ? (ctx.availability(availabilityText) === 'backorder' ? 'backorder' : 'in_stock') : inStock === false ? 'out_of_stock' : null,
       availabilityText,
       stockQuantity: ctx.quantity(availabilityText),
@@ -143,7 +144,8 @@ export const wooCommerceAdapter: PlatformAdapter = {
     }
     const productId =
       form?.attr('data-product_id') ?? page.first('form.cart [name="add-to-cart"]')?.attr('value') ?? page.first('button[name="add-to-cart"]')?.attr('value') ?? null;
-    const variants = form ? variations(page, form, ctx) : [];
+    const shownCurrency = offer.price?.currency ?? offer.lowPrice?.currency ?? null;
+    const variants = form ? variations(page, form, ctx, shownCurrency) : [];
     const axes: OptionAxis[] = page.all('table.variations select').map((sel) => {
       const key = sel.attr('name') ?? sel.attr('id') ?? '';
       return {

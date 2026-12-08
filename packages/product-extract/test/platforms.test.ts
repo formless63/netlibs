@@ -107,7 +107,7 @@ describe('WooCommerce', () => {
     const [natural, black] = p.variants;
     expect(natural!.key).toBe('wooVariationId:89');
     expect(natural!.options).toEqual([{ name: 'Colour', value: 'Natural' }]);
-    expect(natural!.offers[0]).toMatchObject({ price: { amount: '18', currency: null }, availability: 'in_stock', stockQuantity: 5, availabilityText: '5 in stock' });
+    expect(natural!.offers[0]).toMatchObject({ price: { amount: '18', currency: 'EUR' }, availability: 'in_stock', stockQuantity: 5, availabilityText: '5 in stock' });
     expect(natural!.measurements).toEqual({ weight: { value: '0.4', unit: null }, width: { value: '10', unit: null }, height: { value: '38', unit: null }, depth: { value: '40', unit: null } });
     // max_qty is a purchase limit, not a stock count; "Out of stock" states no count.
     expect(black!.offers[0]).toMatchObject({ price: { amount: '19.99' }, regularPrice: { amount: '22.5' }, onSale: true, availability: 'out_of_stock', stockQuantity: null });
