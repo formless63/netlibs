@@ -1,0 +1,35 @@
+<!doctype html>
+<html><head>
+<title>Wool Socks</title>
+<script type="application/ld+json">
+[{
+  "@context": "https://schema.org/",
+  "@type": "ProductGroup",
+  "@id": "#socks",
+  "name": "Wool Socks",
+  "description": "Warm socks.",
+  "url": "https://socks.example.net/socks",
+  "brand": { "@type": "Brand", "name": "Fictional Knits" },
+  "productGroupID": "WS-100",
+  "variesBy": ["https://schema.org/size", "https://schema.org/color"],
+  "hasVariant": [
+    { "@type": "Product", "sku": "WS-100-S-GRY", "gtin": "0012345678905", "name": "Wool Socks small grey", "size": "small", "color": "Grey",
+      "image": "/img/ws-grey.jpg", "url": "https://socks.example.net/socks?size=small&color=grey",
+      "offers": { "@type": "Offer", "url": "https://socks.example.net/socks?size=small&color=grey", "priceCurrency": "EUR", "price": 12.5,
+        "itemCondition": "https://schema.org/NewCondition", "availability": "https://schema.org/InStock",
+        "inventoryLevel": { "@type": "QuantitativeValue", "value": 14 } } },
+    { "@id": "#socks-large-grey" }
+  ]
+},
+{ "@type": "Product", "@id": "#socks-large-grey", "isVariantOf": { "@id": "#socks" }, "sku": "WS-100-L-GRY", "name": "Wool Socks large grey", "size": "large", "color": "Grey",
+  "url": "https://socks.example.net/socks?size=large&color=grey",
+  "weight": { "@type": "QuantitativeValue", "value": "0.12", "unitCode": "KGM" },
+  "offers": { "@type": "Offer", "priceCurrency": "EUR", "price": "13.00", "availability": "https://schema.org/BackOrder",
+    "priceSpecification": [
+      { "@type": "UnitPriceSpecification", "price": "13.00", "priceCurrency": "EUR", "valueAddedTaxIncluded": true },
+      { "@type": "UnitPriceSpecification", "price": "15.00", "priceCurrency": "EUR", "priceType": "https://schema.org/StrikethroughPrice" }
+    ] } },
+{ "@type": "Product", "sku": "WS-100-M-BLK", "inProductGroupWithID": "WS-100", "name": "Wool Socks medium black", "size": "medium", "color": "Black",
+  "offers": { "@type": "Offer", "priceCurrency": "EUR", "price": "12.50", "availability": "SoldOut" } }]
+</script>
+</head><body></body></html>

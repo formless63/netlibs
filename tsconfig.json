@@ -98,11 +98,15 @@
       ],
       "@formless63/invoice-ninja-client": [
         "./packages/invoice-ninja-client/src/index.ts"
+      ],
+      "@formless63/product-extract": [
+        "./packages/product-extract/src/index.ts"
       ]
     }
   },
   "include": [
     "packages/invoice-ninja-client/test",
+    "packages/product-extract/test",
     "packages/smtp-email/test",
     "packages/s3-storage/test",
     "packages/cloudflare-dns/test",
