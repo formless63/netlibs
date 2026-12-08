@@ -5,8 +5,8 @@ export interface Limits {
   /** Longest HTML accepted, in UTF-16 code units. Longer input is refused. Default 5,000,000. */
   maxHtmlLength: number;
   /**
-   * Deepest element nesting kept. Start tags nested deeper are removed before parsing (their text
-   * stays) and a diagnostic says how many. Default 512.
+   * Deepest element nesting accepted. A page nested deeper is not read: no products and a
+   * `limit_reached` diagnostic. Default 512.
    */
   maxDomDepth: number;
   /** Longest single JSON text (a JSON-LD block, an embedded blob, a catalog payload). Default 2,000,000. */

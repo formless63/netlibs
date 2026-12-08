@@ -1,8 +1,6 @@
 import { is, selectAll, selectOne } from 'css-select';
 import type { AnyNode, Document, Element } from 'domhandler';
-import { parseDocument } from 'htmlparser2';
-
-import { boundDepth } from './depth.ts';
+import { Parser, parseDocument } from 'htmlparser2';
 
 /**
  * A read-only view of one element. Text never includes `<script>`, `<style>` or `<template>`
@@ -120,9 +118,38 @@ export interface ItemScope {
   props: { names: string[]; element: PageElement; scope: number | null }[];
 }
 
+const PARSE_OPTIONS = { decodeEntities: true, lowerCaseTags: true, lowerCaseAttributeNames: true } as const;
+
+const TOO_DEEP = Symbol('too deep');
+
+/**
+ * Whether any element in `html` nests deeper than `maxDepth`, using the same parser and options
+ * that build the page, so the answer is exactly the depth the tree would have. One streaming
+ * pass with a counter and no tree; it stops at the first element that is too deep.
+ */
+export function exceedsDepth(html: string, maxDepth: number): boolean {
+  let depth = 0;
+  const parser = new Parser(
+    {
+      onopentag() {
+        if (++depth > maxDepth) throw TOO_DEEP;
+      },
+      onclosetag() {
+        depth--;
+      },
+    },
+    PARSE_OPTIONS,
+  );
+  try {
+    parser.end(html);
+  } catch (error) {
+    if (error === TOO_DEEP) return true;
+    throw error;
+  }
+  return false;
+}
+
 export interface PageLimits {
-  /** Deepest element nesting kept. */
-  maxDomDepth: number;
   /** Longest text returned by `text()`. */
   textCap: number;
   /** Longest text returned by `rawText()`. */
@@ -134,8 +161,6 @@ export class PageView implements Page {
   readonly html: string;
   readonly textCap: number;
   readonly rawCap: number;
-  /** Start tags removed by the depth bound. */
-  readonly droppedTags: number;
   readonly #doc: Document;
   readonly #cache = new Map<string, PageElement[]>();
   constructor(url: string, html: string, limits: PageLimits) {
@@ -143,9 +168,7 @@ export class PageView implements Page {
     this.html = html;
     this.textCap = limits.textCap;
     this.rawCap = limits.rawCap;
-    const bounded = boundDepth(html, limits.maxDomDepth);
-    this.droppedTags = bounded.dropped;
-    this.#doc = parseDocument(bounded.html, { decodeEntities: true, lowerCaseTags: true, lowerCaseAttributeNames: true });
+    this.#doc = parseDocument(html, PARSE_OPTIONS);
   }
   select(selector: string, root: AnyNode): PageElement[] {
     try {

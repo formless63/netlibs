@@ -96,12 +96,12 @@ was built from observed conventions.
 | Adapter | Verified | Experimental |
 | --- | --- | --- |
 | Any storefront (no adapter) | schema.org Product, ProductGroup, Offer, priceSpecification, ItemAvailability; microdata; Open Graph | URL-only page classification |
-| `shopify` | JSON-LD from the `structured_data` Liquid filter (offers with `?variant=` URLs); Liquid product amounts are ×100 even for currencies without subunits; Ajax `.js` fields (`options`, `option1-3`, per-variant `available`, `sku`, `barcode`); `published_at` / `updated_at` kept as `source.*` facts | Theme product JSON (`data-product-json`, `ProductJson-*`, variant-picker JSON in a script labelled as variant data) and the analytics `meta` global; `/products.json` (not documented by Shopify); `inventory_quantity` (read only when present); ×100 for three-decimal currencies (KWD, BHD …) is assumed, not verified; breadcrumb links as the category when there is no `product_type`; collection cards that print "N in stock" (`.product-item#product-<id>` with one `input[name=id]` variant id; the count joins only on those ids); the product id from Open Graph image paths `…/products/<id>/…`, only when every image agrees and no product JSON was found |
+| `shopify` | JSON-LD from the `structured_data` Liquid filter (offers with `?variant=` URLs); Liquid product amounts are ×100 even for currencies without subunits; Ajax `.js` fields (`options`, `option1-3`, per-variant `available`, `sku`, `barcode`); `published_at` / `updated_at` kept as `source.*` facts | Theme product JSON (`data-product-json`, `ProductJson-*`, variant-picker JSON in a script labelled as variant data) and the analytics `meta` global; `/products.json` (not documented by Shopify); `inventory_quantity` (read only when present); ×100 for three-decimal currencies (KWD, BHD …) is assumed, not verified; breadcrumb links as the category when there is no `product_type`; collection cards that print "N in stock" (`.product-item#product-<id>` with one `input[name=id]` variant id; the count joins only on those ids) |
 | `woocommerce` | Core JSON-LD (Offer or AggregateOffer, `priceSpecification` with `ListPrice`/`SalePrice` and `valueAddedTaxIncluded`); `data-product_variations` keys, and `false` above the variation threshold (variations then load by AJAX and are not read); Store API amounts in minor units | Price, stock and gallery markup of the default templates (themes vary; variation amounts take the currency the price markup states); the brand in `.product_meta` (a span labelled "Brand:"); the Store API's `low_stock_remaining` and `variations` shapes |
 | `bigcommerce` | Cornerstone `data-product-price-with-tax` / `-without-tax`, non-sale and RRP prices, `data-product-sku`, `-upc`, `-stock` (read inside `.productView` only); the description tab; Cornerstone JSON-LD | The platform-injected `BCData` global (its `instock` is ignored: it is unreliable for products with variants) |
 | `opencart` | Default theme of 3.0.4.0 and 4.0.2.x/4.1: price and old price, "Ex Tax" line, "Product Code", "Brand", "Availability" (a number there is the stated stock), `product_id`, thumbnails | Only the English labels are read; other languages and custom themes rely on structured data or selectors |
 | `wix` | Wix generates Product structured data for store product pages | Its embedded app state is undocumented and not read |
-| `squarespace` | Squarespace generates Product structured data for product pages (JSON-LD or microdata are both read); 7.1 product URLs `/<store>/p/<slug>` | 7.0 product URLs `/shop/<slug>`; `?format=json` is not an official API and is not supported |
+| `squarespace` | Squarespace generates Product structured data for product pages (JSON-LD or microdata are both read); 7.1 product URLs `/<store>/p/<slug>` | 7.0 product URLs, `/shop/<slug>` only; `?format=json` is not an official API and is not supported |
 
 ### Your own adapter
 
@@ -172,20 +172,26 @@ replaces the built-in one; `{ includeDefaults: false }` uses only yours.
   as written: they are only data here. If you fetch URLs from a result, check the host first
   (for example with `isPrivateHost` from `@formless63/provider-http`).
 - **Strings from JSON are well-formed.** Unpaired surrogates become U+FFFD (with a
-  `json_repaired` diagnostic). In the lenient reading of page JSON, a string with an escape
-  JSON does not define (`\x41`, `\'`) is read as null with a `malformed_json` diagnostic.
+  `json_repaired` diagnostic). In the lenient reading of page JSON, `\'` is read as an
+  apostrophe (`json_repaired`); a string with another escape JSON does not define (`\x41`,
+  `\0`) is read as null with a `malformed_json` diagnostic.
 
 ## Limits
 
 All input is untrusted. HTML over the limit is refused; other limits truncate and add a
-`limit_reached` diagnostic. Pass `limits` to change any of them. Work is linear in the input:
-nesting is capped at `maxDomDepth` in one pass before parsing, text walks are iterative
-and stop at the text limits, and microdata scopes are resolved in one walk.
+`limit_reached` diagnostic. Pass `limits` to change any of them.
+
+A page whose elements nest deeper than `maxDomDepth` is not read: one streaming pass of the same
+parser counts open elements, stops at the first element too deep, and no tree is built; the
+result has no products and a `limit_reached` diagnostic. Within that limit, parsing and
+selector matching cost at most the input length times `maxDomDepth` (an end tag is matched
+against the open elements); text walks are iterative and stop at the text limits, and
+microdata scopes are resolved in one walk of the tree.
 
 | Limit | Default |
 | --- | --- |
 | `maxHtmlLength` | 5,000,000 characters |
-| `maxDomDepth` (an element that would nest deeper becomes a sibling at that depth; nothing is dropped) | 512 |
+| `maxDomDepth` (a page nested deeper is not read) | 512 |
 | `maxJsonLength` (one JSON-LD block, embedded blob or catalog payload) | 2,000,000 characters |
 | `maxJsonDepth` / `maxJsonNodes` | 64 / 200,000 |
 | `maxJsonLdBlocks` | 64 |

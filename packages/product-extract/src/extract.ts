@@ -1,7 +1,7 @@
 import type { AdapterContext, PlatformAdapter, ProductCandidate } from './candidate.ts';
 import { createContext, Diagnostics } from './context.ts';
 import { currencyCode } from './decimal.ts';
-import { PageView, type Page } from './dom.ts';
+import { exceedsDepth, PageView, type Page } from './dom.ts';
 import { ProductExtractError } from './errors.ts';
 import { hasListing, readJsonLd, schemaCandidates } from './jsonld.ts';
 import { resolveLimits, type Limits } from './limits.ts';
@@ -119,12 +119,13 @@ function classifyPage(page: Page, adapter: PlatformAdapter | null, products: Pro
   return byUrl;
 }
 
-function openPage(url: string, html: string, limits: Limits, diagnostics: Diagnostics): PageView {
-  const page = new PageView(url, html, { maxDomDepth: limits.maxDomDepth, textCap: Math.max(limits.maxTextLength, limits.maxDescriptionLength), rawCap: limits.maxJsonLength });
-  if (page.droppedTags > 0) {
-    diagnostics.add('limit_reached', `${page.droppedTags} elements nested deeper than ${limits.maxDomDepth} were moved up a level`, null);
-  }
-  return page;
+/**
+ * The parsed page, or null when its elements nest deeper than `maxDomDepth`: such a page is
+ * refused before any tree is built, since tree building and selector matching grow with depth.
+ */
+function openPage(url: string, html: string, limits: Limits, textCap: number): PageView | null {
+  if (exceedsDepth(html, limits.maxDomDepth)) return null;
+  return new PageView(url, html, { textCap, rawCap: limits.maxJsonLength });
 }
 
 function canonicalOf(page: Page, ctx: AdapterContext): string | null {
@@ -154,13 +155,18 @@ export function extractProducts(input: PageInput, options: ExtractOptions = {}):
   const registry = options.registry ?? defaultRegistry;
   const diagnostics = new Diagnostics(limits.maxDiagnostics);
   const ctx = createContext({ baseUrl: url, limits, diagnostics, decimalSeparator: options.decimalSeparator, currency: fallbackCurrency });
-  const page = openPage(url, input.html, limits, diagnostics);
+  const forced = typeof options.platform === 'string' ? (registry.get(options.platform) ?? null) : null;
+  if (typeof options.platform === 'string' && !forced) throw new ProductExtractError('invalid_input', `no adapter with id "${options.platform}"`);
+  const page = openPage(url, input.html, limits, Math.max(limits.maxTextLength, limits.maxDescriptionLength));
+  if (!page) {
+    diagnostics.add('limit_reached', `elements nest deeper than ${limits.maxDomDepth}; page not read`, null);
+    return { url, canonicalUrl: null, observedAt: options.observedAt ?? null, platform: null, pageType: 'unknown', products: [], diagnostics: diagnostics.finish() };
+  }
 
   let adapter: PlatformAdapter | null = null;
   let platform: PlatformMatch | null = null;
-  if (typeof options.platform === 'string') {
-    adapter = registry.get(options.platform) ?? null;
-    if (!adapter) throw new ProductExtractError('invalid_input', `no adapter with id "${options.platform}"`);
+  if (forced) {
+    adapter = forced;
     platform = { id: adapter.id, confidence: 1, evidence: ['chosen by the caller'] };
   } else if (options.platform !== false) {
     const found = detectPlatformOn(page, registry, diagnostics);
@@ -225,6 +231,6 @@ export function detectPlatform(input: PageInput, options: { registry?: PlatformR
   const url = pageUrlOf(input?.url);
   if (typeof input.html !== 'string') throw new ProductExtractError('invalid_input', 'html must be a string');
   if (input.html.length > limits.maxHtmlLength) throw new ProductExtractError('too_large', `html is longer than ${limits.maxHtmlLength} characters`);
-  const page = new PageView(url, input.html, { maxDomDepth: limits.maxDomDepth, textCap: limits.maxTextLength, rawCap: limits.maxJsonLength });
-  return detectPlatformOn(page, options.registry ?? defaultRegistry, null)?.match ?? null;
+  const page = openPage(url, input.html, limits, limits.maxTextLength);
+  return page ? (detectPlatformOn(page, options.registry ?? defaultRegistry, null)?.match ?? null) : null;
 }

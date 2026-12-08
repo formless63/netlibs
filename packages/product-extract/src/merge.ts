@@ -545,12 +545,19 @@ function strongIdentity(p: DraftProduct, pageUrls: ReadonlySet<string>): Set<str
   return ids;
 }
 
-/** Two products are certainly different when both state an SKU or GTIN and they differ. */
+/**
+ * Two products are certainly different when both state an SKU, a GTIN or the same kind of
+ * platform id (`shopifyProductId`, `wooProductId` …) and the values differ.
+ */
 function contradicts(a: DraftProduct, b: DraftProduct): boolean {
   for (const f of ['sku', 'gtin'] as const) {
     const x = slotText(a.slots, f);
     const y = slotText(b.slots, f);
     if (x && y && (f === 'gtin' ? gtin14(x) !== gtin14(y) : x.toLowerCase() !== y.toLowerCase())) return true;
+  }
+  for (const [key, slot] of a.platform) {
+    const other = b.platform.get(key);
+    if (other && String(other.value) !== String(slot.value)) return true;
   }
   return false;
 }
@@ -710,8 +717,25 @@ export function buildProducts(candidates: ProductCandidate[], options: MergeOpti
   for (const d of items) {
     const ids = strongIdentity(d, pageUrls);
     const match = merged.find((m) => !contradicts(m, d) && intersects(strongIdentity(m, pageUrls), ids));
-    if (match) mergeProducts(match, d, options);
-    else merged.push(d);
+    if (match) {
+      mergeProducts(match, d, options);
+      continue;
+    }
+    if (ids.size === 0) {
+      // Records with no identity but the page URL (a JSON-LD and a microdata copy of the same
+      // product) join on an equal title; different titles stay apart.
+      const loose = merged.filter((m) => strongIdentity(m, pageUrls).size === 0 && !contradicts(m, d));
+      const title = normTitle(d);
+      const same = title ? loose.filter((m) => normTitle(m) === title) : [];
+      if (same.length === 1) {
+        mergeProducts(same[0]!, d, options);
+        continue;
+      }
+      if (loose.length > 0) {
+        options.diagnostics.add('ambiguous_candidate', 'records with no identity but the page URL differ in title; kept separately', d.sources[0]?.locator ?? null);
+      }
+    }
+    merged.push(d);
   }
 
   const pageProducts: DraftProduct[] = [];
@@ -737,7 +761,7 @@ export function buildProducts(candidates: ProductCandidate[], options: MergeOpti
     }
     if (target) mergeProducts(target, d, options);
     else {
-      if (pool.length > 0) options.diagnostics.add('ambiguous_candidate', `${d.sources[0]?.method ?? 'page'} data matched no single product; kept separately`, d.sources[0]?.locator ?? null);
+      if (candidatesFor.length > 0) options.diagnostics.add('ambiguous_candidate', `${d.sources[0]?.method ?? 'page'} data matched no single product; kept separately`, d.sources[0]?.locator ?? null);
       (merged.length ? merged : pageProducts).push(d);
     }
   }

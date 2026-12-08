@@ -14,40 +14,67 @@ const timed = <T>(run: () => T): { value: T; ms: number } => {
   return { value, ms: performance.now() - start };
 };
 
-// Before the depth bound these took from 14 s to over a minute; each must now stay well under 2 s.
-describe('deeply nested markup stays linear', () => {
-  it('flattens 100,000 nested divs with a diagnostic', () => {
+// Before the depth check these took from 14 s to over a minute; each must now stay well under 2 s.
+describe('deeply nested markup', () => {
+  const refused = (r: PageExtraction): boolean =>
+    r.products.length === 0 && r.diagnostics.some((d) => d.code === 'limit_reached' && /nest deeper than 512/.test(d.message));
+
+  it('refuses a page nested deeper than maxDomDepth', () => {
     const { value, ms } = timed(() =>
-      page('<meta property="og:type" content="product"><meta property="og:title" content="Lamp">' + '<div>'.repeat(100_000) + 'x', {}),
+      page('<meta property="og:type" content="product"><meta property="og:title" content="Lamp">' + '<div>'.repeat(100_000) + 'x'),
     );
     expect(ms).toBeLessThan(2000);
-    expect(value.products.map((p) => p.title)).toEqual(['Lamp']);
-    expect(value.diagnostics.some((d) => d.code === 'limit_reached' && /nested deeper than 512/.test(d.message))).toBe(true);
+    expect(refused(value)).toBe(true);
+    expect(value.platform).toBeNull();
   });
 
-  it('reads deep microdata quickly and keeps its properties', () => {
+  // Each row once slipped past a hand-written pre-scan; the parser itself now decides the depth.
+  const N = 60_000;
+  const rows: [string, string, boolean][] = [
+    ['svg foreignObject with self-closed divs', '<svg><foreignObject>' + '<div/>'.repeat(N), true],
+    ['svg desc with self-closed divs', '<svg><desc>' + '<div/>'.repeat(N), true],
+    ['math mi with self-closed spans', '<math><mi>' + '<span/>'.repeat(N), true],
+    ['svg title is not raw text', '<svg><title>' + '<div>'.repeat(N), true],
+    ['svg style is not raw text', '<svg><style>' + '<g>'.repeat(N), true],
+    ['svg script is not raw text', '<svg><script>' + '<g>'.repeat(N), true],
+    ['math textarea', '<math><textarea>' + '<div>'.repeat(N), true],
+    ['svg <g x=/>', '<svg>' + '<g x=/>'.repeat(N), true],
+    ['stray quote in an attribute name', '<div a">' + '<div>'.repeat(N), true],
+    ['stray quote in an end tag', '<div></div a=">' + '<div>'.repeat(N), true],
+    ['no-break space in a tag name', '<div a></div>'.repeat(N), true],
+    ['line separator in a tag name', '<b x></b>'.repeat(N), true],
+    ['empty comment <!-->', '<!-->' + '<div>'.repeat(N), true],
+    ['120,000 nested spans', '<span>'.repeat(120_000) + 'x', true],
+    ['bogus comments </3 (no elements)', '</3 <div>'.repeat(N), false],
+  ];
+  for (const [name, html, deep] of rows) {
+    it(`${name}: ${deep ? 'refused' : 'read'} in under 2 s`, () => {
+      const product = ld({ '@type': 'Product', name: 'Lamp', sku: 'L-1' });
+      const { value, ms } = timed(() => page(product + html));
+      expect(ms).toBeLessThan(2000);
+      expect(refused(value)).toBe(deep);
+      if (!deep) expect(value.products.map((p) => p.title)).toEqual(['Lamp']);
+    });
+  }
+
+  it('reads markup within the limit, including microdata deep inside it', () => {
     const html =
       '<div itemscope itemtype="https://schema.org/Product"><span itemprop="name">Lamp</span>' +
-      '<div>'.repeat(100_000) +
+      '<div>'.repeat(400) +
       '<span itemprop="sku">L-1</span>' +
-      '<span itemprop="color">red</span>'.repeat(1000);
+      '<span itemprop="color">red</span>'.repeat(20_000);
     const { value, ms } = timed(() => page(html));
     expect(ms).toBeLessThan(2000);
     expect(value.products[0]).toMatchObject({ title: 'Lamp', identifiers: { sku: 'L-1' } });
+    expect(page('<div>'.repeat(2000) + '<h1>T</h1>', { selectors: { title: 'h1' }, limits: { maxDomDepth: 5000 } }).products[0]?.title).toBe('T');
   });
 
-  it('handles unclosed inline tags and nested itemprops', () => {
-    const inline = timed(() => page('<b>'.repeat(100_000) + '<h1>T</h1>', { selectors: { title: 'h1', description: 'b' } }));
+  it('keeps unclosed inline tags and many itemprops within the limit fast', () => {
+    const inline = timed(() => page('<b>'.repeat(400) + '<h1>T</h1>' + '<i></i>'.repeat(50_000), { selectors: { title: 'h1', description: 'b' } }));
     expect(inline.ms).toBeLessThan(2000);
     expect(inline.value.products[0]?.title).toBe('T');
-    const props = timed(() => page('<div itemscope itemtype="https://schema.org/Product">' + '<span itemprop="description">'.repeat(50_000) + 'x'));
+    const props = timed(() => page('<div itemscope itemtype="https://schema.org/Product">' + '<span itemprop="description">x</span>'.repeat(50_000)));
     expect(props.ms).toBeLessThan(2000);
-  });
-
-  it('does not overflow the stack on 120,000 nested spans', () => {
-    const { value, ms } = timed(() => page('<span>'.repeat(120_000) + 'x', { selectors: { title: 'span' } }));
-    expect(ms).toBeLessThan(2000);
-    expect(value.products[0]?.title).toBe('x');
   });
 
   it('turns a throwing reader into a diagnostic and runs the others', () => {
@@ -81,6 +108,31 @@ describe('product identity', () => {
       ]);
       expect(r.products.every((p) => p.conflicts.length === 0)).toBe(true);
     }
+  });
+
+  it('keeps the main product apart from a related card with another platform id', () => {
+    const html =
+      '<script src="https://cdn.shopify.com/s/x.js"></script><script>Shopify.currency = {"active":"USD"};</script>' +
+      '<script type="application/json" data-product-json>{"id":1,"handle":"lamp","title":"Lamp","variants":[{"id":11,"title":"Default Title","price":1000,"available":true}]}</script>' +
+      '<div class="product-item" id="product-2"><a href="/products/chair">Chair</a><form><input name="id" value="22"></form><div class="product-inventory"><span>5 in stock</span></div></div>';
+    const r = page(html, {}, 'https://shop.example.com/products/lamp');
+    expect(r.products.map((p) => [p.title, p.identifiers.platform['shopifyProductId']])).toEqual([
+      ['Chair', '2'],
+      ['Lamp', '1'],
+    ]);
+    expect(r.products.every((p) => p.conflicts.length === 0)).toBe(true);
+  });
+
+  it('joins JSON-LD and microdata copies with only the page URL when titles agree', () => {
+    const micro = (name: string) =>
+      `<div itemscope itemtype="https://schema.org/Product"><span itemprop="name">${name}</span><link itemprop="url" href="${url}"><div itemprop="offers" itemscope itemtype="https://schema.org/Offer"><meta itemprop="price" content="10.00"><meta itemprop="priceCurrency" content="USD"></div></div>`;
+    const json = ld({ '@type': 'Product', name: 'Lamp', url, offers: { '@type': 'Offer', price: '10.00', priceCurrency: 'USD' } });
+    const same = page(json + micro('Lamp'));
+    expect(same.products).toHaveLength(1);
+    expect(same.products[0]!.methods).toEqual(['json-ld', 'microdata']);
+    const different = page(json + micro('Chair'));
+    expect(different.products.map((p) => p.title)).toEqual(['Lamp', 'Chair']);
+    expect(codes(different)).toContain('ambiguous_candidate');
   });
 
   it('treats a zero-padded GTIN as the same product', () => {
@@ -178,6 +230,12 @@ describe('JSON strings', () => {
     expect(r.ok && r.notes.loneSurrogates).toBe(1);
   });
 
+  it("reads \\' as an apostrophe in lenient mode", () => {
+    const r = parseJson('{"a":"Men\\\'s"}', limits);
+    expect(r.ok && r.value).toEqual(Object.assign(Object.create(null), { a: "Men's" }));
+    expect(r.ok && r.repaired).toBe(true);
+  });
+
   it('drops a string with an undefined escape in lenient mode', () => {
     const r = parseJson('{"a":"\\x41","b":"ok"}', limits);
     expect(r.ok && r.value).toEqual(Object.assign(Object.create(null), { a: null, b: 'ok' }));
@@ -235,14 +293,6 @@ describe('ported capabilities', () => {
     expect(listing.products).toHaveLength(1);
     expect(listing.products[0]).toMatchObject({ title: 'Item 100', identifiers: { platform: { shopifyProductId: '100' } } });
     expect(listing.products[0]!.variants[0]).toMatchObject({ identifiers: { platform: { shopifyVariantId: '1001' } }, offers: [{ stockQuantity: 7 }] });
-  });
-
-  it('takes a Shopify product id from Open Graph images only when they agree', () => {
-    const og = (images: string[]) =>
-      page(shopify + '<meta property="og:title" content="Lamp">' + images.map((i) => `<meta property="og:image" content="${i}">`).join(''));
-    expect(og(['https://cdn.shopify.com/s/files/1/products/4242424242/front.jpg']).products[0]?.identifiers.platform).toEqual({ shopifyProductId: '4242424242' });
-    expect(og(['https://cdn.shopify.com/s/files/1/products/4242424242/a.jpg', 'https://cdn.shopify.com/s/files/1/products/5353535353/b.jpg']).products).toHaveLength(0);
-    expect(og(['https://cdn.shopify.com/s/files/1/products/4242424242_front.jpg']).products).toHaveLength(0);
   });
 
   it('reads the WooCommerce brand from product meta, not the categories', () => {

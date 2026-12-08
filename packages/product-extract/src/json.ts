@@ -127,8 +127,12 @@ export function parseJson(input: string, limits: JsonLimits, lenient = true): Js
           }
           default:
             if (!lenient || e === undefined) fail();
-            // "\x41", "\'": not JSON. The string's meaning is unknown, so it is dropped.
-            invalid = true;
+            // "\'" is an apostrophe written by hand; keep it. "\x41", "\0" and others have no
+            // clear meaning in JSON, so the string is dropped.
+            if (e === "'") {
+              out += "'";
+              repaired = true;
+            } else invalid = true;
         }
         start = i;
         continue;

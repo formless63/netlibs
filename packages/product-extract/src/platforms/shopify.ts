@@ -173,19 +173,6 @@ function mainProduct(page: Page, ctx: AdapterContext, base: Omit<ShopifyProductO
 }
 
 /**
- * The product id in Open Graph image URLs of the form `…/products/<id>/<file>`, when every such
- * image names the same id. A file name that merely starts with digits is not an id.
- */
-function productIdFromImages(page: Page): string | null {
-  const ids = new Set<string>();
-  for (const content of [...page.meta('og:image'), ...page.meta('og:image:secure_url')].slice(0, 20)) {
-    const m = /\/products\/(\d{6,20})\//.exec(content);
-    if (m) ids.add(m[1]!);
-  }
-  return ids.size === 1 ? [...ids][0]! : null;
-}
-
-/**
  * Collection cards that print an explicit "N in stock". A count is kept only when the card names
  * exactly one product id (`id="product-<id>"`) and one variant id (`input[name=id]`), and cards
  * repeating that pair agree; position, title and SKU are never used to join.
@@ -257,19 +244,6 @@ export const shopifyAdapter: PlatformAdapter = {
     const out = [...collectionStock(page, ctx)];
     const main = mainProduct(page, ctx, base);
     if (main) out.push(main);
-    else {
-      const fromImage = productIdFromImages(page);
-      if (fromImage && shopifyAdapter.classifyUrl?.(new URL(page.url)) === 'product') {
-        out.push({
-          method: 'platform-html',
-          scope: 'page',
-          locator: 'meta[og:image]',
-          title: page.meta('og:title')[0] ?? null,
-          category,
-          identifiers: { platform: { shopifyProductId: fromImage } },
-        });
-      }
-    }
     return out;
   },
 };
