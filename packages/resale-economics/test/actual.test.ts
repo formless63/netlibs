@@ -57,7 +57,7 @@ describe('reconcileSale', () => {
     if (result.status === 'invalid') throw new Error(JSON.stringify(result.issues));
     expect(result).toMatchObject({
       status: 'complete',
-      units: { sold: '2', returned: '1', restocked: '1', kept: '1' },
+      units: { sold: '2', returned: '1', restocked: '1', notRestocked: '1' },
       revenue: { items: '79.98', shipping: '5.99', gross: '85.97', refunded: '44.99', net: '40.98' },
       tax: { amount: '6.88', refunded: '3.20', remittedBy: 'marketplace', sellerPayable: '0.00' },
       fees: { charged: '15.69', credited: '5.72', net: '9.97' },
@@ -67,7 +67,8 @@ describe('reconcileSale', () => {
       profit: '2.43',
       marginPercent: '5.93',
       roiPercent: '19.55',
-      variance: { revenue: '-44.99', fees: '-5.72', sellingCosts: '6.40', costBasis: '-12.43', profit: '-33.24' }
+      roiOnTotalCostPercent: '6.30',
+      variance: { scale: 2, revenue: '-44.99', fees: '-5.72', sellingCosts: '6.40', costBasis: '-12.43', profit: '-33.24' }
     });
     const estimate = actual.estimate!;
     expect(estimate.status !== 'invalid' && estimate.profit).toBe('35.67');
@@ -150,7 +151,7 @@ describe('reconcileSale', () => {
           const credited = refunds.reduce((total, refund) => total + refund.credit, 0n);
           expect(cents(result.profit!)).toBe(items - refunded - (fee - credited) - other - cents(result.costBasis.net!));
           expect(cents(result.costBasis.net!) + cents(result.costBasis.returnedToInventory!)).toBe(costBasis);
-          const restocked = BigInt(result.units.restocked);
+          const restocked = BigInt(result.units.restocked!);
           if (restocked === BigInt(quantity)) expect(result.costBasis.net).toBe('0.00');
         }
       )

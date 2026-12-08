@@ -63,8 +63,10 @@ export interface Allocation {
  */
 export function allocate(total: string, weights: readonly string[], options: AllocateOptions): Allocation {
   const reader = new Reader();
-  const scale = checkScale(reader, 'scale', options.scale);
-  const totalUnits = reader.money('total', total, { signed: true, scale });
+  const scale = checkScale(reader, 'scale', reader.object('options', options)?.scale);
+  if (!Array.isArray(weights)) reader.issue('weights', 'out_of_range', 'expected an array');
+  throwIfIssues(reader);
+  const totalUnits = reader.money('total', total, { signed: true, scale, absent: 'missing' });
   const parsed = weights.map((weight, index) => reader.decimal(`weights[${index}]`, weight));
   parsed.forEach((weight, index) => {
     if (weight !== null && weight.units < 0n) reader.issue(`weights[${index}]`, 'negative', 'weights must not be negative');
@@ -115,12 +117,14 @@ export interface CostBasisForUnitsOptions {
  */
 export function costBasisForUnits(total: string, quantity: Quantity, units: Quantity, options: CostBasisForUnitsOptions): string {
   const reader = new Reader();
-  const scale = checkScale(reader, 'scale', options.scale);
-  const rounding = reader.roundingMode('rounding', options.rounding);
+  const o = reader.object('options', options);
+  throwIfIssues(reader);
+  const scale = checkScale(reader, 'scale', o!.scale);
+  const rounding = reader.roundingMode('rounding', o!.rounding);
   const parsedTotal = reader.decimal('total', total);
   const q = reader.quantity('quantity', quantity, 1n);
   const n = reader.quantity('units', units, 0n);
-  const consumed = reader.quantity('consumed', options.consumed, 0n, 0n);
+  const consumed = reader.quantity('consumed', o!.consumed, 0n, 0n);
   if (q !== null && n !== null && consumed !== null && consumed + n > q) {
     reader.issue('units', 'out_of_range', 'consumed + units exceeds quantity');
   }
@@ -159,11 +163,11 @@ export interface AcquisitionLine {
   unitCost?: string | null;
   /** Purchase price of the whole line (a bundle). If `unitCost` is also given they must agree. */
   extendedCost?: string | null;
-  /** Estimated resale value of the whole line, for the `value` basis. */
+  /** Estimated resale value of the whole line, for the `value` basis. Weights take at most 12 decimals. */
   value?: string | null;
   /** Physical weight of the whole line in any one unit, for the `weight` basis. */
   weight?: string | null;
-  /** Allocation weight for the `explicit` basis. */
+  /** Allocation weight for the `explicit` basis, at most 12 decimals (`allocate` itself takes any precision). */
   explicitWeight?: string | null;
 }
 
@@ -262,27 +266,32 @@ export type LandedCostResult =
  */
 export function landedCost(input: LandedCostInput): LandedCostResult {
   const r = new Reader();
-  r.context(input.currency, input.rounding);
+  const i = r.object('input', input);
+  if (i === null) return r.invalid();
+  r.context(i.currency, i.rounding);
   const exponent = r.scale;
-  const scale = input.allocationScale === undefined ? exponent : boundedScale(r, 'allocationScale', input.allocationScale, exponent, exponent + 12);
-  const unitScale = input.unitCostScale === undefined ? scale + 4 : boundedScale(r, 'unitCostScale', input.unitCostScale, 0, 18);
-  const defaultBasis = basisOf(r, 'basis', input.basis);
-  if (!Array.isArray(input.lines) || input.lines.length === 0) {
+  const scale = i.allocationScale === undefined ? exponent : boundedScale(r, 'allocationScale', i.allocationScale, exponent, exponent + 12);
+  const unitScale = i.unitCostScale === undefined ? scale + 4 : boundedScale(r, 'unitCostScale', i.unitCostScale, 0, 18);
+  const defaultBasis = basisOf(r, 'basis', i.basis);
+  if (!Array.isArray(i.lines) || i.lines.length === 0) {
     r.issue('lines', 'out_of_range', 'expected at least one line');
     return r.invalid();
   }
-  if (input.lines.length > 100_000) {
+  if (i.lines.length > 100_000) {
     r.issue('lines', 'too_many_rows', 'at most 100000 lines');
     return r.invalid();
   }
+  const lineObjects = r.objects('lines', i.lines);
+  if (r.issues.length > 0) return r.invalid();
 
   const ids = new Set<string>();
-  const lines = input.lines.map((line, index) => {
-    const path = `lines[${index}]`;
+  const lines = lineObjects.map(({ item: line, path }) => {
     const id = r.id(`${path}.id`, line.id, ids);
     const quantity = r.quantity(`${path}.quantity`, line.quantity, 1n);
     const unitCost = line.unitCost === undefined ? undefined : r.money(`${path}.unitCost`, line.unitCost, { scale });
-    const extended = line.extendedCost === undefined ? undefined : r.money(`${path}.extendedCost`, line.extendedCost, { scale });
+    // An unknown extended cost is derived from a known unit cost rather than reported missing.
+    const extendedGiven = line.extendedCost !== undefined && !(line.extendedCost === null && unitCost !== undefined);
+    const extended = extendedGiven ? r.money(`${path}.extendedCost`, line.extendedCost, { scale }) : undefined;
     let goods: Maybe;
     if (unitCost === undefined && extended === undefined) goods = 0n;
     else if (unitCost === undefined) goods = extended ?? null;
@@ -297,11 +306,10 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
   });
 
   const costIds = new Set<string>();
-  const costs = (input.costs ?? []).map((cost, index) => {
-    const path = `costs[${index}]`;
+  const costs = r.objects('costs', i.costs).map(({ item: cost, path }) => {
     const id = r.id(`${path}.id`, cost.id, costIds);
-    const kind = (ACQUISITION_COST_KINDS as readonly string[]).includes(cost.kind)
-      ? cost.kind
+    const kind = (ACQUISITION_COST_KINDS as readonly unknown[]).includes(cost.kind)
+      ? (cost.kind as AcquisitionCostKind)
       : (r.issue(`${path}.kind`, 'out_of_range', `expected one of ${ACQUISITION_COST_KINDS.join(', ')}`), 'other' as const);
     r.sameCurrency(`${path}.currency`, cost.currency);
     const amount = r.money(`${path}.amount`, cost.amount, { signed: true, scale, absent: 'missing' });
@@ -417,7 +425,7 @@ function basisOf(r: Reader, path: string, value: unknown): AllocationBasis | nul
 
 interface ReadLine {
   path: string;
-  line: AcquisitionLine;
+  line: Record<string, unknown>;
   quantity: Maybe;
   goods: Maybe;
 }

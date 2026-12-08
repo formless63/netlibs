@@ -21,14 +21,19 @@ npm install @formless63/resale-economics
   Amounts in another currency (a fee rule, a cost or an estimate with a different `currency`) are refused:
   convert them yourself first.
 - **Unknown is not zero.** `null` means unknown: every figure that depends on it is `null`, its path is listed
-  in `missing`, and `status` is `incomplete`. An omitted optional property does not apply and counts as zero.
+  in `missing`, and `status` is `incomplete`. Omitting an optional cost or adjustment (shipping, packaging, a
+  discount, a fee bound, `unitsReturned`) means it does not apply. Omitting something the figures need (a
+  price, a cost basis, an amount on a cost or a fee) is reported as missing, exactly like `null`.
 - **Results** are `{ status: 'complete' | 'incomplete', missing, warnings, ...figures }` or
   `{ status: 'invalid', issues: [{ path, code, message }] }`. Calculators never throw for bad data. `allocate`
   and `costBasisForUnits` are plain helpers and throw `ResaleEconomicsError` (`kind: 'invalid_input'`, `code`,
   `path`) instead.
-- **Ratios** (`marginPercent`, `roiPercent`) are percentage strings with `ratioScale` decimals (default 2), or
-  `null` when the denominator is zero (ROI also when the cost basis is negative). Margin is profit over revenue;
-  ROI is profit over cost basis.
+- **Ratios** are percentage strings with `ratioScale` decimals (default 2), or `null` when the denominator is
+  zero (an ROI also when it is negative). `marginPercent` is profit over revenue. `roiPercent` is profit over
+  cost basis; `roiOnTotalCostPercent` is profit over everything spent (cost basis, fees and selling costs).
+  Pick the reading you report; both are always returned.
+- **Cost bases are signed** (`unitCost`, `costBasis`, a line's landed cost): credits can exceed a cost, which
+  `landedCost` warns about. A non-positive basis leaves `roiPercent` null.
 
 ## Worked example 1: a liquidation lot
 
@@ -73,6 +78,8 @@ shares for audit, and each line's `components` breaks its cost down by kind.
   `invalid` (`zero_weight`), never spread equally.
 - **Lines** may carry their own price (`unitCost`, or `extendedCost` for a bundle; both must agree), and a cost
   with `lineId` is charged to that line only. Discounts and credits are negative.
+- **Weights** (`value`, `weight`, `explicitWeight`) may have up to 12 decimals in `landedCost`; `allocate`
+  takes any weight a 64-character decimal string can hold.
 - **Precision:** `allocationScale` (up to exponent + 12) keeps sub-cent shares through allocation;
   `unitCost` is rounded at `unitCostScale` (default `allocationScale + 4`) and `unitCostExact` says whether it
   was. For the basis of units actually sold, use `costBasisForUnits`, which never drifts:
@@ -131,9 +138,17 @@ estimateScenarios({ ...listing, unitPrice: '39.99' }, [
   `category` is `marketplace`, `payment`, `advertising`, `shipping` or `other`. `calculateFees` evaluates rules
   on their own.
 - **Expected returns:** `{ percentOfOrders, costPerReturn }` adds `orders × percent × cost` as a selling cost.
-- **Prices solved** (`breakEvenPrice`, `targetPrice` with `profit`, `marginPercent` or `roiPercent`) are exact
-  on the currency's grid: the target is met at the price and missed one smallest unit below. `reachable: false`
-  when percentage fees leave nothing to reach it.
+- **Prices solved** (`breakEvenPrice`, `targetPrice` with `profit`, `marginPercent` or `roiPercent`) are the
+  true lowest price on the currency's grid that meets the target. Rounded fees and tax make profit dip as the
+  price rises (with the fees above and a unit cost of 18.35, 27.37 breaks even, 27.38 does not, 27.39 does again), so the solver bounds
+  the rounding from the rules, quantity and orders and checks every candidate price exactly, lowest first. The
+  input's own price is ignored, and prices where the discount would exceed the item price are not searched.
+  `reachable: true` with a `price`; `false` when provably no price reaches the target; `null` with a `reason`
+  when it cannot be known (missing inputs, an ROI target on a zero or negative cost basis, a price beyond about
+  10^30 smallest units, or fee percentages so close to cancelling the price that 100000 checks cannot certify
+  the answer).
+- **Scenarios** may change anything, including `rounding` (the price change then rounds that way); a scenario
+  in another currency or exponent is refused.
 - **Tables:** `priceSensitivity(input, { from, to, step })` and `quantitySensitivity(input, { quantities, vary:
   'orders' | 'quantity' })`, at most 1001 rows. Varying quantity needs `unitCost`, not a total `costBasis`.
 
@@ -186,16 +201,21 @@ reconcileSale({
 // revenue   { gross '85.97', refunded '44.99', net '40.98' }
 // fees      { charged '15.69', credited '5.72', net '9.97' }, netProceeds '31.01'
 // sellingCosts.total '16.15' (including return postage '6.40')
+// units     { sold '2', returned '1', restocked '1', notRestocked '1' }
 // costBasis { sold '24.86', returnedToInventory '12.43', net '12.43' }
 // profit '2.43', marginPercent '5.93', roiPercent '19.55'
 // tax       { amount '6.88', refunded '3.20', sellerPayable '0.00' }   (never in profit)
-// variance  { revenue '-44.99', fees '-5.72', sellingCosts '6.40', costBasis '-12.43', profit '-33.24' }
+// roiOnTotalCostPercent '6.30'
+// variance  { scale 2, revenue '-44.99', fees '-5.72', sellingCosts '6.40', costBasis '-12.43', profit '-33.24' }
 ```
 
 Restocked units take their share of the basis back to inventory (`C(q) − C(q − r)` with
 `C(k) = round(basis × k / q)`), so kept and returned shares add up to the basis exactly; written-off units
 (`restocked: false`) keep theirs in the sale. Fee lines are signed, so a credit can also be a negative fee.
-`variance` is actual minus estimate; `revenue` compares net revenue with the estimate's gross revenue.
+`variance` is actual minus estimate; `revenue` compares net revenue with the estimate's gross revenue. An
+estimate in the same currency with another exponent is compared at the finer scale (`variance.scale`); a figure
+the estimate did not know is `null` and listed in `missing`. `netProceeds` never includes sales tax: when the
+seller remits it, the payout also carries `tax.sellerPayable`, which is owed onward.
 
 ## Errors and limits
 

@@ -32,17 +32,17 @@ export interface FeeRule {
   fixed?: string | null;
   /** `order` (default): once per order on the order's basis. `unit`: once per unit on that unit's share of the basis. */
   per?: 'order' | 'unit';
-  /** Lowest fee per application. */
-  minimum?: string;
-  /** Highest fee per application. */
-  maximum?: string;
+  /** Lowest fee per application. `null` is unknown. */
+  minimum?: string | null;
+  /** Highest fee per application. `null` is unknown. */
+  maximum?: string | null;
   /** Rounding of the percentage part. Defaults to the calculation's rounding. */
   rounding?: RoundingMode;
   /** When given, must equal the calculation's currency. */
   currency?: string;
 }
 
-/** A fee rule read into units. */
+/** A fee rule read into units. `null` is unknown; `undefined` does not apply. */
 export interface ParsedFeeRule {
   id: string;
   category: FeeCategory;
@@ -50,44 +50,42 @@ export interface ParsedFeeRule {
   basis: ReadonlySet<FeeBasisPart>;
   fixed: Maybe;
   per: 'order' | 'unit';
-  minimum: bigint | undefined;
-  maximum: bigint | undefined;
+  minimum: Maybe | undefined;
+  maximum: Maybe | undefined;
   rounding: RoundingMode;
 }
 
-export function readFeeRules(r: Reader, rules: readonly FeeRule[] | undefined, path = 'fees'): ParsedFeeRule[] {
-  if (rules === undefined) return [];
-  if (!Array.isArray(rules)) {
-    r.issue(path, 'out_of_range', 'expected an array of fee rules');
-    return [];
-  }
+export function readFeeRules(r: Reader, rules: unknown, path = 'fees'): ParsedFeeRule[] {
   const ids = new Set<string>();
-  return rules.map((rule, index) => {
-    const at = `${path}[${index}]`;
+  return r.objects(path, rules).map(({ item: rule, path: at }) => {
     const id = r.id(`${at}.id`, rule.id, ids);
-    if (!(FEE_CATEGORIES as readonly string[]).includes(rule.category)) {
+    const category = rule.category as FeeCategory;
+    if (!(FEE_CATEGORIES as readonly unknown[]).includes(category)) {
       r.issue(`${at}.category`, 'out_of_range', `expected one of ${FEE_CATEGORIES.join(', ')}`);
     }
     r.sameCurrency(`${at}.currency`, rule.currency);
     const percent = rule.percent === undefined ? undefined : r.percent(`${at}.percent`, rule.percent, { min: 0n, max: 100n });
     const basis = new Set<FeeBasisPart>();
     if (rule.basis !== undefined) {
-      for (const part of rule.basis) {
-        if ((FEE_BASIS_PARTS as readonly string[]).includes(part)) basis.add(part);
-        else r.issue(`${at}.basis`, 'out_of_range', `expected parts of ${FEE_BASIS_PARTS.join(', ')}`);
+      if (!Array.isArray(rule.basis)) r.issue(`${at}.basis`, 'out_of_range', 'expected an array');
+      else {
+        for (const part of rule.basis as unknown[]) {
+          if ((FEE_BASIS_PARTS as readonly unknown[]).includes(part)) basis.add(part as FeeBasisPart);
+          else r.issue(`${at}.basis`, 'out_of_range', `expected parts of ${FEE_BASIS_PARTS.join(', ')}`);
+        }
       }
     }
     if (rule.percent !== undefined && basis.size === 0) r.issue(`${at}.basis`, 'out_of_range', 'a percentage fee needs a basis');
-    const fixed = rule.fixed === undefined ? 0n : r.money(`${at}.fixed`, rule.fixed);
-    const minimum = rule.minimum === undefined ? undefined : (r.money(`${at}.minimum`, rule.minimum) ?? undefined);
-    const maximum = rule.maximum === undefined ? undefined : (r.money(`${at}.maximum`, rule.maximum) ?? undefined);
-    if (minimum !== undefined && maximum !== undefined && minimum > maximum) {
+    const fixed = r.money(`${at}.fixed`, rule.fixed);
+    const minimum = rule.minimum === undefined ? undefined : r.money(`${at}.minimum`, rule.minimum);
+    const maximum = rule.maximum === undefined ? undefined : r.money(`${at}.maximum`, rule.maximum);
+    if (typeof minimum === 'bigint' && typeof maximum === 'bigint' && minimum > maximum) {
       r.issue(`${at}.minimum`, 'conflict', 'minimum is above maximum');
     }
-    const per = rule.per ?? 'order';
+    const per = rule.per === undefined ? 'order' : rule.per;
     if (per !== 'order' && per !== 'unit') r.issue(`${at}.per`, 'out_of_range', 'expected order or unit');
     const rounding = rule.rounding === undefined ? r.rounding : (r.roundingMode(`${at}.rounding`, rule.rounding) ?? r.rounding);
-    return { id, category: rule.category, percent, basis, fixed, per, minimum, maximum, rounding };
+    return { id, category, percent, basis, fixed, per: per === 'unit' ? 'unit' : 'order', minimum, maximum, rounding };
   });
 }
 
@@ -101,7 +99,7 @@ export interface FeeBase {
 
 /** One application of a rule to `basis`. A negative basis counts as zero. */
 function applyOnce(rule: ParsedFeeRule, basis: Maybe): Maybe {
-  if (rule.fixed === null) return null;
+  if (rule.fixed === null || rule.minimum === null || rule.maximum === null) return null;
   let fee = rule.fixed;
   if (rule.percent !== undefined) {
     if (rule.percent === null || basis === null) return null;
@@ -170,6 +168,7 @@ export type FeeResult =
  */
 export function calculateFees(rules: readonly FeeRule[], amounts: FeeAmounts): FeeResult {
   const r = new Reader();
+  if (r.object('amounts', amounts) === null) return r.invalid();
   r.context(amounts.currency, amounts.rounding);
   const parsed = readFeeRules(r, rules);
   const base: FeeBase = {

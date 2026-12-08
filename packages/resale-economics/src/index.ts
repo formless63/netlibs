@@ -39,18 +39,14 @@ export {
   type FeeRule
 } from './fees.ts';
 export {
-  breakEvenPrice,
   compareSales,
   estimateSale,
   estimateScenarios,
   priceSensitivity,
   quantitySensitivity,
-  targetPrice,
   type ExpectedReturns,
   type NamedEstimate,
   type PriceRange,
-  type PriceSolution,
-  type PriceTarget,
   type SaleChanges,
   type SaleComparison,
   type SaleEstimate,
@@ -63,6 +59,7 @@ export {
   type SignedAmount,
   type TaxInput
 } from './estimate.ts';
+export { breakEvenPrice, targetPrice, type PriceSolution, type PriceTarget } from './solve.ts';
 export { reconcileSale, type ActualFee, type ActualFigures, type ActualSaleInput, type ActualSaleResult, type Refund } from './actual.ts';
 export {
   ISSUE_CODES,

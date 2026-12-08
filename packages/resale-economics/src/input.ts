@@ -186,6 +186,37 @@ export class Reader {
     return units;
   }
 
+  /** A plain object, or null with an issue. */
+  object(path: string, value: unknown): Record<string, unknown> | null {
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) return value as Record<string, unknown>;
+    return this.issue(path, 'out_of_range', 'expected an object');
+  }
+
+  /** The objects of an optional array (omitted is empty), each with its path. Other elements are issues. */
+  objects(path: string, value: unknown): { item: Record<string, unknown>; path: string; index: number }[] {
+    if (value === undefined) return [];
+    if (!Array.isArray(value)) {
+      this.issue(path, 'out_of_range', 'expected an array');
+      return [];
+    }
+    const out: { item: Record<string, unknown>; path: string; index: number }[] = [];
+    value.forEach((element: unknown, index) => {
+      const item = this.object(`${path}[${index}]`, element);
+      if (item !== null) out.push({ item, path: `${path}[${index}]`, index });
+    });
+    return out;
+  }
+
+  /** Decimal places of percentages: omitted is 2. */
+  ratioScale(value: unknown): number {
+    if (value === undefined) return 2;
+    if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > 12) {
+      this.issue('ratioScale', 'out_of_range', 'expected an integer from 0 to 12');
+      return 2;
+    }
+    return value;
+  }
+
   /** A non-empty string id that is unique within `seen`. */
   id(path: string, value: unknown, seen: Set<string>): string {
     if (typeof value !== 'string' || value.length === 0) {
@@ -202,8 +233,10 @@ export class Reader {
   }
 }
 
-/** Throws the first issue of a low-level helper. */
+/** Throws the first issue of a low-level helper, which has no notion of unknown: a missing value is refused too. */
 export function throwIfIssues(reader: Reader): void {
   const first = reader.issues[0];
   if (first !== undefined) throw new ResaleEconomicsError(first);
+  const missing = reader.missing[0];
+  if (missing !== undefined) throw new ResaleEconomicsError({ path: missing, code: 'out_of_range', message: 'is required' });
 }
