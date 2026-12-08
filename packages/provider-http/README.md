@@ -47,22 +47,26 @@ the state, hold the lock that makes an update atomic, and schedule any later att
 sets a timer, retries, logs or notifies: transitions return an `event` for you to log or send.
 
 ```ts
-import { createHttpClient } from "@formless63/provider-http";
 import {
-  claimRequest, classifyError, classifyStatus, createOriginState, createResponsePolicy,
-  originOf, parseOriginState, recordResponse, repeatAdvice
+  claimRequest, classifyError, classifyStatus, createResponsePolicy,
+  originOf, recordResponse, repeatAdvice, type OriginStateStore
 } from "@formless63/provider-http/policy";
 
 const policy = createResponsePolicy({ minIntervalMs: 2000 });
 const origin = originOf("https://api.acme.example/v1");
+// Your storage: reads the state (parseOriginState, or createOriginState(origin) when there is none),
+// applies the change and writes it back atomically, e.g. in a transaction that locks the origin's row.
+declare const store: OriginStateStore;
 
-// In one transaction that locks this origin's row:
-const state = stored ? parseOriginState(stored) : createOriginState(origin);
-const claim = claimRequest(policy, state, { now: Date.now() });
-if (!claim.decision.permitted) return claim.decision; // reason, notBefore (null: an operator must act)
-save(claim.state);
+// 1. Claim a slot against the current state.
+const decision = await store.update(origin, (state) => {
+  const claim = claimRequest(policy, state, { now: Date.now() }); // read the clock inside the lock
+  return { state: claim.state, result: claim.decision };
+});
+if (!decision.permitted) return decision; // reason, notBefore (null: an operator must act)
 
-let outcome;
+// 2. Send outside the lock.
+let outcome = null;
 let retryAfterMs = null;
 try {
   const result = await http.request({ operation: "things.list", path: "/things" });
@@ -70,10 +74,15 @@ try {
   retryAfterMs = result.retryAfterMs;
 } catch (error) {
   outcome = classifyError(error); // null: the request never reached the origin
+  retryAfterMs = error?.retryAfterMs ?? null; // ProviderError carries the origin's Retry-After
 }
+
+// 3. Record against fresh state: another request may have stored a strike or a review meanwhile.
 if (outcome) {
-  const { state: next, event } = recordResponse(policy, claim.state, outcome, { now: Date.now(), retryAfterMs });
-  save(next);
+  const { state: next, event } = await store.update(origin, (state) => {
+    const recorded = recordResponse(policy, state, outcome, { now: Date.now(), retryAfterMs });
+    return { state: recorded.state, result: recorded };
+  });
   if (event) log(event);
   if (repeatAdvice("GET", outcome).repeat) schedule(next.blockedUntil ?? next.nextRequestAt);
 }
@@ -90,7 +99,7 @@ if (outcome) {
 | `rejected` | other 4xx | none |
 | `invalid_response` | 1xx, other 3xx, unusable body | review, 1 h |
 
-Defaults also space requests to one origin by 1 s (`minIntervalMs`) and do not space scans
+Defaults also space request starts to one origin by 1 s (`minIntervalMs`) and do not space scans
 (`minScanIntervalMs: 0`). A collector that must be gentler might use
 `{ minIntervalMs: 10_000, minScanIntervalMs: 86_400_000, throttle: { cooldownMs: 86_400_000, maxCooldownMs: 604_800_000 } }`.
 `createResponsePolicy` accepts a policy read back from storage and refuses unknown fields and out-of-range
@@ -115,7 +124,13 @@ values.
   later (`retryable`), whether sending it again cannot change anything (`safeToRepeat`: GET, HEAD and OPTIONS
   only), and `repeat` when both hold. A write is never marked safe to repeat, even when idempotent by
   specification: a write that timed out may have happened.
-- `OriginStateStore` describes the atomic per-origin update your storage must provide.
+- **Pacing spaces request starts.** `claimRequest` reserves `minIntervalMs` from the claim, and recording a
+  response restarts it from then. It does not stop a second request while one is still in flight for longer
+  than that: to allow one request at a time per origin, hold your own lock around claim, send and record.
+- `OriginStateStore` describes the atomic per-origin update your storage must provide. Record each response
+  against state read fresh through it, never against the state you claimed with.
+- Stored times never pass `MAX_POLICY_TIME_MS` (the last instant a `Date` can hold), so a huge Retry-After
+  ends the cooldown there and every stored time still converts to a `Date`.
 
 What it does not do, on purpose: wait or retry for you, rotate credentials, addresses or identities, solve or
 evade challenges, or recover from access denial without an operator. It does not read `robots.txt`: that is

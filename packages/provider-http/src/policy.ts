@@ -68,7 +68,9 @@ function isProviderErrorShape(value: unknown): value is ProviderErrorShape {
 /**
  * Classifies a thrown error. Returns null when no request reached the origin
  * or the caller stopped it (`invalid_input`, `aborted`, the local rate
- * budget, an `AbortError`), since that says nothing about the origin.
+ * budget, an `AbortError`), since that says nothing about the origin. Any
+ * other error that is not a `ProviderError` (a bare `fetch` failure, an
+ * unknown throw) is treated as `network_error`.
  */
 export function classifyError(error: unknown): FailureOutcome | null {
   if (isProviderErrorShape(error)) {
@@ -157,7 +159,12 @@ export interface ThrottlePolicy {
 }
 
 export interface ResponsePolicy {
-  /** Least time between the end of one request to an origin and the start of the next. */
+  /**
+   * Least time between the starts of two requests to an origin; recording a
+   * response restarts it from then. It spaces starts only: a request still in
+   * flight after this long does not stop the next claim. To allow one request
+   * at a time, hold your own per-origin lock around claim, send and record.
+   */
   minIntervalMs: number;
   /** Least time between the starts of two scans of an origin. 0 turns it off. */
   minScanIntervalMs: number;
@@ -266,17 +273,17 @@ export function createResponsePolicy(input: ResponsePolicyInput = {}): ResponseP
   for (const outcome of REACTED) {
     const given = plainObject(reactionsInput[outcome] ?? {}, `the response policy reaction to ${outcome}`, ['action', 'cooldownMs']);
     const action = given['action'] ?? base.reactions[outcome].action;
+    const inheritedCooldown = action === 'none' && given['action'] !== undefined ? 0 : base.reactions[outcome].cooldownMs;
     if (typeof action !== 'string' || !(REACTION_ACTIONS as readonly string[]).includes(action)) {
       invalid(`the response policy reaction to ${outcome} must be one of ${REACTION_ACTIONS.join(', ')}`);
     }
     if (outcome === 'access_denied' && action !== 'review') {
       invalid('the response policy reaction to access_denied must be review: access denial is never recovered from automatically');
     }
-    const cooldownMs = duration(
-      given['cooldownMs'] ?? base.reactions[outcome].cooldownMs,
-      `${outcome} cooldownMs`,
-      action === 'cooldown' ? 1 : 0
-    );
+    const cooldownMs = duration(given['cooldownMs'] ?? inheritedCooldown, `${outcome} cooldownMs`, action === 'cooldown' ? 1 : 0);
+    if (action === 'none' && cooldownMs !== 0) {
+      invalid(`the response policy reaction to ${outcome} is none, so its cooldownMs must be 0`);
+    }
     reactions[outcome] = { action: action as ReactionAction, cooldownMs };
   }
 
@@ -355,9 +362,21 @@ const STATE_KEYS = [
   'lastScanAt'
 ] as const;
 
+/**
+ * The latest time the policy stores: the last instant a `Date` can hold. A
+ * longer Retry-After ends a cooldown here, so stored times always convert to
+ * a valid `Date`.
+ */
+export const MAX_POLICY_TIME_MS = 8_640_000_000_000_000;
+
+/** `now + ms`, never past `MAX_POLICY_TIME_MS`. */
+function later(now: number, ms: number): number {
+  return Math.min(MAX_POLICY_TIME_MS, now + ms);
+}
+
 function time(value: unknown, label: string): number | null {
   if (value === null) return null;
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > MAX_POLICY_TIME_MS) {
     invalid(`the origin state ${label} must be null or epoch milliseconds`);
   }
   return value;
@@ -366,7 +385,7 @@ function time(value: unknown, label: string): number | null {
 /** Validates state read back from storage. Refuses other versions and unknown fields. */
 export function parseOriginState(value: unknown): OriginState {
   const record = plainObject(value, 'the origin state', STATE_KEYS);
-  for (const key of STATE_KEYS) if (!(key in record)) invalid(`the origin state is missing ${key}`);
+  for (const key of STATE_KEYS) if (!Object.hasOwn(record, key)) invalid(`the origin state is missing ${key}`);
   if (record['version'] !== ORIGIN_STATE_VERSION) invalid(`the origin state version must be ${ORIGIN_STATE_VERSION}`);
   const origin = record['origin'];
   if (typeof origin !== 'string' || originOf(origin) !== origin) invalid('the origin state origin is not a normalized origin');
@@ -401,7 +420,7 @@ export function parseOriginState(value: unknown): OriginState {
  * How a caller shares origin state between requests, workers or processes.
  * `update` must read, change and write one origin's state atomically: in a
  * transaction holding a row or advisory lock, with compare-and-set, or behind
- * a per-origin queue in one process. `change` is pure and may be called again
+ * a per-origin queue in one process. `change` has no side effects and may be called again
  * if the store retries a conflicting write.
  */
 export interface OriginStateStore {
@@ -432,7 +451,13 @@ export type Decision =
   | { readonly permitted: false; readonly reason: 'review_required' | 'run_budget'; readonly notBefore: null; readonly waitMs: null };
 
 function checkNow(now: number): void {
-  if (typeof now !== 'number' || !Number.isSafeInteger(now) || now < 0) invalid('the policy clock must be epoch milliseconds');
+  if (typeof now !== 'number' || !Number.isInteger(now) || now < 0 || now > MAX_POLICY_TIME_MS) {
+    invalid('the policy clock must be epoch milliseconds');
+  }
+}
+
+function checkOptions(options: unknown, label: string): void {
+  if (typeof options !== 'object' || options === null) invalid(`${label} needs an options object`);
 }
 
 function checkRun(run: RunBudget): void {
@@ -489,12 +514,13 @@ export function claimRequest(
   state: OriginState,
   options: ClaimRequestOptions
 ): { decision: Decision; state: OriginState; run: RunBudget | null } {
+  checkOptions(options, 'claimRequest');
   const run = options.run ?? null;
   const decision = decide(state, options.now, state.nextRequestAt, 'pacing', run);
   if (!decision.permitted) return { decision, state, run };
   return {
     decision,
-    state: { ...state, nextRequestAt: options.now + policy.minIntervalMs },
+    state: { ...state, nextRequestAt: later(options.now, policy.minIntervalMs) },
     run: run === null ? null : { ...run, requests: run.requests + 1 }
   };
 }
@@ -552,7 +578,11 @@ export interface RecordResponseOptions {
   now: number;
   /** The raw `Retry-After` header; dates are read against `now`. */
   retryAfter?: string | null;
-  /** An already parsed delay, such as `HttpResult.retryAfterMs`. The longer of the two wins. */
+  /**
+   * An already parsed delay: `HttpResult.retryAfterMs` for a response, or
+   * `ProviderError.retryAfterMs` for a thrown error. The longer of this and
+   * `retryAfter` wins. A cooldown never ends past `MAX_POLICY_TIME_MS`.
+   */
   retryAfterMs?: number | null;
 }
 
@@ -589,19 +619,27 @@ export function recordResponse(
   outcome: ResponseOutcome,
   options: RecordResponseOptions
 ): { state: OriginState; event: PolicyEvent | null } {
+  checkOptions(options, 'recordResponse');
   const { now } = options;
   checkNow(now);
   if (!(RESPONSE_OUTCOMES as readonly string[]).includes(outcome)) invalid('the response outcome is not known');
   const given = options.retryAfterMs ?? null;
-  if (given !== null && (!Number.isFinite(given) || given < 0)) invalid('retryAfterMs must be a non-negative number');
+  if (given !== null && (typeof given !== 'number' || !Number.isFinite(given) || given < 0)) {
+    invalid('retryAfterMs must be a non-negative number');
+  }
+  const header = options.retryAfter ?? null;
+  if (header !== null && typeof header !== 'string') invalid('retryAfter must be the header text');
 
-  const paced: OriginState = { ...state, nextRequestAt: Math.max(state.nextRequestAt ?? 0, now + policy.minIntervalMs) };
+  const paced: OriginState = { ...state, nextRequestAt: Math.max(state.nextRequestAt ?? 0, later(now, policy.minIntervalMs)) };
   if (outcome === 'success') return { state: paced, event: null };
 
-  const parsed = parseRetryAfter(options.retryAfter ?? null, now);
+  const parsed = parseRetryAfter(header, now);
   const retryAfterMs = parsed === null && given === null ? null : Math.ceil(Math.max(parsed ?? 0, given ?? 0));
   if (isBlocked(state, now)) {
-    return { state: paced, event: event(paced, outcome, now, { counted: false, retryAfterMs }) };
+    // Not another strike, but a longer Retry-After still holds the origin off.
+    const extended: OriginState =
+      retryAfterMs === null ? paced : { ...paced, blockedUntil: Math.max(state.blockedUntil ?? 0, later(now, retryAfterMs)) };
+    return { state: extended, event: event(extended, outcome, now, { counted: false, retryAfterMs }) };
   }
 
   let strikes = state.strikes;
@@ -621,7 +659,7 @@ export function recordResponse(
   const next: OriginState = {
     ...paced,
     strikes,
-    blockedUntil: waitMs > 0 ? now + waitMs : null,
+    blockedUntil: waitMs > 0 ? later(now, waitMs) : null,
     reviewRequired,
     lastOutcome: outcome,
     lastOutcomeAt: now
@@ -646,13 +684,14 @@ export function recordRecovery(state: OriginState, now: number): { state: Origin
 // ---------------------------------------------------------------------------
 // Operator decisions
 
-export type OperatorRefusal = 'cooldown_active' | 'state_changed' | 'nothing_to_release';
+export type OperatorRefusal = 'cooldown_active' | 'state_changed' | 'nothing_to_release' | 'nothing_to_resume';
 
 export type OperatorResult =
   | { readonly ok: true; readonly state: OriginState; readonly event: PolicyEvent }
   | { readonly ok: false; readonly refused: OperatorRefusal; readonly state: OriginState };
 
-function note(text: string | undefined, required: boolean): string | null {
+function note(text: unknown, required: boolean): string | null {
+  if (text !== undefined && typeof text !== 'string') invalid('an operator note or reason must be text');
   const clean = (text ?? '').trim();
   if (required && clean === '') invalid('an operator release needs a reason');
   return clean === '' ? null : clean;
@@ -669,12 +708,13 @@ export interface OperatorBreakOptions {
 
 /** An operator asks for a break or a pause. Never shortens a cooldown or lifts a review. */
 export function operatorBreak(state: OriginState, options: OperatorBreakOptions): OperatorResult {
+  checkOptions(options, 'operatorBreak');
   const { now } = options;
   checkNow(now);
   if (!Number.isInteger(options.durationMs) || options.durationMs < 0 || options.durationMs > MAX_POLICY_DURATION_MS) {
     invalid('an operator break duration must be a whole number of milliseconds within the policy limit');
   }
-  const until = Math.max(state.blockedUntil ?? 0, now + options.durationMs);
+  const until = Math.max(state.blockedUntil ?? 0, later(now, options.durationMs));
   const next: OriginState = {
     ...state,
     blockedUntil: until > now ? until : state.blockedUntil,
@@ -684,13 +724,16 @@ export function operatorBreak(state: OriginState, options: OperatorBreakOptions)
 }
 
 /**
- * An operator resumes after review. Refused while a cooldown is still running:
- * use `releaseCooldown` to end one early. Strikes are kept.
+ * An operator resumes after review. Refused while a cooldown is still running
+ * (use `releaseCooldown` to end one early) and when no review is pending.
+ * Strikes are kept.
  */
 export function operatorResume(state: OriginState, options: { now: number; note?: string }): OperatorResult {
+  checkOptions(options, 'operatorResume');
   const { now } = options;
   checkNow(now);
   if ((state.blockedUntil ?? 0) > now) return { ok: false, refused: 'cooldown_active', state };
+  if (!state.reviewRequired) return { ok: false, refused: 'nothing_to_resume', state };
   const next: OriginState = { ...state, reviewRequired: false };
   return { ok: true, state: next, event: event(next, 'operator_resume', now, { note: note(options.note, false) }) };
 }
@@ -714,11 +757,20 @@ export interface ReleaseCooldownOptions {
  * from where it left off. Sends nothing and queues nothing.
  */
 export function releaseCooldown(state: OriginState, options: ReleaseCooldownOptions): OperatorResult {
-  const { now } = options;
+  checkOptions(options, 'releaseCooldown');
+  const { now, expected } = options;
   checkNow(now);
   const reason = note(options.reason, true);
+  if (
+    typeof expected !== 'object' ||
+    expected === null ||
+    typeof expected.reviewRequired !== 'boolean' ||
+    (expected.blockedUntil !== null && typeof expected.blockedUntil !== 'number')
+  ) {
+    invalid('releaseCooldown needs the expected blockedUntil and reviewRequired the operator confirmed');
+  }
   if ((state.blockedUntil ?? 0) <= now && !state.reviewRequired) return { ok: false, refused: 'nothing_to_release', state };
-  if (state.blockedUntil !== options.expected.blockedUntil || state.reviewRequired !== options.expected.reviewRequired) {
+  if (state.blockedUntil !== expected.blockedUntil || state.reviewRequired !== expected.reviewRequired) {
     return { ok: false, refused: 'state_changed', state };
   }
   const next: OriginState = {

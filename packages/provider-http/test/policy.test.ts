@@ -13,6 +13,7 @@ import {
   createRunBudget,
   DEFAULT_RESPONSE_POLICY,
   isSafeToRepeat,
+  MAX_POLICY_TIME_MS,
   operatorBreak,
   operatorResume,
   originOf,
@@ -22,6 +23,7 @@ import {
   releaseCooldown,
   repeatAdvice,
   type OriginState,
+  type OriginStateStore,
   type ResponseOutcome
 } from '../src/policy.ts';
 
@@ -30,6 +32,20 @@ const MIN = 60_000;
 const HOUR = 60 * MIN;
 const ORIGIN = 'https://shop.example.test';
 const policy = createResponsePolicy();
+
+/** A one-process store that keeps state as JSON, the way a database would. */
+function memoryStore(): OriginStateStore {
+  const rows = new Map<string, string>();
+  return {
+    async update(origin, change) {
+      const stored = rows.get(origin);
+      const current = stored === undefined ? createOriginState(origin) : parseOriginState(JSON.parse(stored));
+      const { state, result } = change(current);
+      rows.set(origin, JSON.stringify(state));
+      return result;
+    }
+  };
+}
 
 function after(state: OriginState, outcome: ResponseOutcome, now: number, extra: { retryAfter?: string; retryAfterMs?: number } = {}) {
   return recordResponse(policy, state, outcome, { now, ...extra });
@@ -58,6 +74,7 @@ describe('classification', () => {
     expect(classifyError(new DOMException('slow', 'TimeoutError'))).toBe('timeout');
     expect(classifyError(new DOMException('stop', 'AbortError'))).toBeNull();
     expect(classifyError(new TypeError('fetch failed'))).toBe('network_error');
+    expect(classifyError('something odd')).toBe('network_error');
     // An error from another installed copy of this package is recognized by shape.
     expect(classifyError({ name: 'ProviderError', kind: 'unauthorized', status: 401 })).toBe('access_denied');
 
@@ -98,15 +115,42 @@ describe('repeating requests', () => {
         return new Response('busy', { status: 503, headers: { 'retry-after': '1' } });
       }
     });
-    let state = createOriginState(ORIGIN);
-    const claim = claimRequest(policy, state, { now: T0 });
-    expect(claim.decision.permitted).toBe(true);
+    const store = memoryStore();
+    const decision = await store.update(ORIGIN, (state) => {
+      const claim = claimRequest(policy, state, { now: T0 });
+      return { state: claim.state, result: claim.decision };
+    });
+    expect(decision.permitted).toBe(true);
     const result = await http.request({ operation: 'things.create', method: 'POST', json: { n: 1 } });
     const outcome = classifyStatus(result.status);
-    state = recordResponse(policy, claim.state, outcome, { now: T0 + 100, retryAfterMs: result.retryAfterMs }).state;
+    const state = await store.update(ORIGIN, (fresh) => {
+      const recorded = recordResponse(policy, fresh, outcome, { now: T0 + 100, retryAfterMs: result.retryAfterMs });
+      return { state: recorded.state, result: recorded.state };
+    });
     expect(sent).toBe(1);
     expect(repeatAdvice('POST', outcome)).toMatchObject({ retryable: true, repeat: false });
     expect(state.blockedUntil).toBe(T0 + 100 + MIN);
+  });
+
+  it('records against fresh state, so a strike stored while a request was in flight is kept', async () => {
+    const store = memoryStore();
+    const claim = (now: number) =>
+      store.update(ORIGIN, (state) => {
+        const claimed = claimRequest(createResponsePolicy({ minIntervalMs: 0 }), state, { now });
+        return { state: claimed.state, result: claimed.decision.permitted };
+      });
+    const record = (outcome: ResponseOutcome, now: number) =>
+      store.update(ORIGIN, (state) => {
+        const recorded = recordResponse(policy, state, outcome, { now });
+        return { state: recorded.state, result: recorded };
+      });
+    expect(await claim(T0)).toBe(true);
+    expect(await claim(T0)).toBe(true);
+    // The second request is throttled first; the first then times out.
+    await record('throttled', T0 + 50);
+    const late = await record('timeout', T0 + 80);
+    expect(late.event).toMatchObject({ counted: false });
+    expect(late.state).toMatchObject({ strikes: 1, lastOutcome: 'throttled', blockedUntil: T0 + 50 + MIN });
   });
 });
 
@@ -154,6 +198,32 @@ describe('throttling', () => {
     expect(late.event).toMatchObject({ counted: false, strikes: 1 });
     expect(late.state).toMatchObject({ strikes: 1, blockedUntil: first.blockedUntil });
   });
+
+  it('extends an active cooldown or review for a longer late Retry-After, without a strike', () => {
+    const first = after(createOriginState(ORIGIN), 'throttled', T0).state;
+    const longer = after(first, 'throttled', T0 + 1000, { retryAfter: '7200' });
+    expect(longer.event).toMatchObject({ counted: false, retryAfterMs: 2 * HOUR, blockedUntil: T0 + 1000 + 2 * HOUR });
+    expect(longer.state).toMatchObject({ strikes: 1, blockedUntil: T0 + 1000 + 2 * HOUR });
+    expect(after(first, 'server_error', T0 + 1000, { retryAfter: '5' }).state.blockedUntil).toBe(first.blockedUntil);
+
+    const denied = after(createOriginState(ORIGIN), 'access_denied', T0).state;
+    const held = after(denied, 'throttled', T0 + 1000, { retryAfter: '86400' }).state;
+    expect(held).toMatchObject({ strikes: 0, reviewRequired: true, blockedUntil: T0 + 1000 + 24 * HOUR });
+    expect(operatorResume(held, { now: T0 + HOUR })).toMatchObject({ ok: false, refused: 'cooldown_active' });
+  });
+
+  it('keeps a huge Retry-After storable: the cooldown ends at the last valid Date', () => {
+    for (const retryAfterMs of [1e300, 2 ** 53, Number.MAX_SAFE_INTEGER]) {
+      const { state } = after(createOriginState(ORIGIN), 'throttled', T0, { retryAfterMs });
+      expect(state.blockedUntil).toBe(MAX_POLICY_TIME_MS);
+      expect(parseOriginState(JSON.parse(JSON.stringify(state)))).toEqual(state);
+      expect(new Date(state.blockedUntil!).toISOString()).toBe('+275760-09-13T00:00:00.000Z');
+      const late = after(after(createOriginState(ORIGIN), 'throttled', T0).state, 'throttled', T0 + 1, { retryAfterMs }).state;
+      expect(parseOriginState(JSON.parse(JSON.stringify(late))).blockedUntil).toBe(MAX_POLICY_TIME_MS);
+    }
+    expect(after(createOriginState(ORIGIN), 'throttled', T0, { retryAfterMs: 90 * MIN + 0.3 }).state.blockedUntil).toBe(T0 + 90 * MIN + 1);
+    expect(() => parseOriginState({ ...createOriginState(ORIGIN), blockedUntil: MAX_POLICY_TIME_MS + 1 })).toThrow(ProviderError);
+  });
 });
 
 describe('access denial and operators', () => {
@@ -185,6 +255,14 @@ describe('access denial and operators', () => {
     expect(released.state).toEqual({ ...state, blockedUntil: null });
     expect(released.event).toMatchObject({ type: 'operator_release', strikes: 2, note: 'checked the provider status page' });
     expect(releaseCooldown(released.state, { now, expected: { blockedUntil: null, reviewRequired: false }, reason: 'again' })).toMatchObject({ ok: false, refused: 'nothing_to_release' });
+    expect(operatorResume(released.state, { now })).toMatchObject({ ok: false, refused: 'nothing_to_resume' });
+    // Bad runtime arguments are refused as invalid input, not a TypeError.
+    for (const bad of [{ now, reason: 'x' }, { now, expected: null, reason: 'x' }, { now, expected, reason: 5 }]) {
+      expect(() => releaseCooldown(state, bad as never)).toThrow(ProviderError);
+    }
+    for (const bad of [undefined, { now: T0, retryAfterMs: '60' }, { now: T0, retryAfter: 60 }, { now: 1.5 }]) {
+      expect(() => recordResponse(policy, state, 'throttled', bad as never)).toThrow(ProviderError);
+    }
     // The next throttle escalates from the kept history: third strike, review.
     const next = after(released.state, 'throttled', T0 + 2 * MIN).state;
     expect(next).toMatchObject({ strikes: 3, reviewRequired: true, blockedUntil: T0 + 2 * MIN + 9 * MIN });
@@ -287,6 +365,8 @@ describe('recovery and serialization', () => {
     }
     const { blockedUntil: _omitted, ...missing } = state;
     expect(() => parseOriginState(missing)).toThrow(ProviderError);
+    // A field inherited through the prototype is not a stored field.
+    expect(() => parseOriginState(Object.assign(Object.create({ blockedUntil: null }), missing))).toThrow(ProviderError);
   });
 
   it('validates policy limits and refuses unknown settings', () => {
@@ -300,10 +380,12 @@ describe('recovery and serialization', () => {
       { throttle: { reviewAfterStrikes: 0 } },
       { reactions: { timeout: { action: 'retry' } } },
       { reactions: { timeout: { action: 'cooldown', cooldownMs: 0 } } },
+      { reactions: { timeout: { action: 'none', cooldownMs: 5000 } } },
       { minIntervalMS: 5 }
     ]) {
       expect(() => createResponsePolicy(bad as never), JSON.stringify(bad)).toThrow(ProviderError);
     }
     expect(Object.isFrozen(DEFAULT_RESPONSE_POLICY.reactions.timeout)).toBe(true);
+    expect(createResponsePolicy({ reactions: { timeout: { action: 'none' } } }).reactions.timeout).toEqual({ action: 'none', cooldownMs: 0 });
   });
 });
