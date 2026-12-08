@@ -12,6 +12,9 @@
       "@formless63/provider-http": [
         "./packages/provider-http/src/index.ts"
       ],
+      "@formless63/provider-http/policy": [
+        "./packages/provider-http/src/policy.ts"
+      ],
       "@formless63/domain-intel": [
         "./packages/domain-intel/src/index.ts"
       ],

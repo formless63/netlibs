@@ -34,3 +34,105 @@ Also exported: `normalizeBaseUrl`, `isPrivateHost` (address literals outside pub
 `parseRetryAfter`, `safeProviderText`, `readBounded`, `sleep`.
 
 `retryable` means the request might succeed later. It does not mean repeating a write is safe.
+
+## Request pacing and response policy (`/policy`)
+
+`@formless63/provider-http/policy` helps a client stay polite to an origin. It classifies what came back,
+spaces requests, cools down after throttling or failures, stops for an operator after access denial, and
+says when the next request is allowed. Importing it changes nothing for `createHttpClient`: a client gains
+cooldowns only if your code consults the policy.
+
+Everything is a pure function over plain JSON state. You pass the clock (`now`, epoch milliseconds), store
+the state, hold the lock that makes an update atomic, and schedule any later attempt. Nothing here sleeps,
+sets a timer, retries, logs or notifies: transitions return an `event` for you to log or send.
+
+```ts
+import {
+  claimRequest, classifyError, classifyStatus, createResponsePolicy,
+  originOf, recordResponse, repeatAdvice, type OriginStateStore
+} from "@formless63/provider-http/policy";
+
+const policy = createResponsePolicy({ minIntervalMs: 2000 });
+const origin = originOf("https://api.acme.example/v1");
+// Your storage: reads the state (parseOriginState, or createOriginState(origin) when there is none),
+// applies the change and writes it back atomically, e.g. in a transaction that locks the origin's row.
+declare const store: OriginStateStore;
+
+// 1. Claim a slot against the current state.
+const decision = await store.update(origin, (state) => {
+  const claim = claimRequest(policy, state, { now: Date.now() }); // read the clock inside the lock
+  return { state: claim.state, result: claim.decision };
+});
+if (!decision.permitted) return decision; // reason, notBefore (null: an operator must act)
+
+// 2. Send outside the lock.
+let outcome = null;
+let retryAfterMs = null;
+try {
+  const result = await http.request({ operation: "things.list", path: "/things" });
+  outcome = classifyStatus(result.status);
+  retryAfterMs = result.retryAfterMs;
+} catch (error) {
+  outcome = classifyError(error); // null: the request never reached the origin
+  retryAfterMs = error?.retryAfterMs ?? null; // ProviderError carries the origin's Retry-After
+}
+
+// 3. Record against fresh state: another request may have stored a strike or a review meanwhile.
+if (outcome) {
+  const { state: next, event } = await store.update(origin, (state) => {
+    const recorded = recordResponse(policy, state, outcome, { now: Date.now(), retryAfterMs });
+    return { state: recorded.state, result: recorded };
+  });
+  if (event) log(event);
+  if (repeatAdvice("GET", outcome).repeat) schedule(next.blockedUntil ?? next.nextRequestAt);
+}
+```
+
+| Outcome | From | Default reaction |
+| --- | --- | --- |
+| `success` | 2xx, 304 | pacing only |
+| `throttled` | 429 | 1 min, ×3 per strike, at most 1 h; review from the 3rd strike |
+| `access_denied` | 401, 403, 451 | review, 1 h (always review) |
+| `server_error` | 5xx, 408, 425 | cooldown, 1 min |
+| `timeout` | deadline passed | cooldown, 1 min |
+| `network_error` | no connection | cooldown, 1 min |
+| `rejected` | other 4xx | none |
+| `invalid_response` | 1xx, other 3xx, unusable body | review, 1 h |
+
+Defaults also space request starts to one origin by 1 s (`minIntervalMs`) and do not space scans
+(`minScanIntervalMs: 0`). A collector that must be gentler might use
+`{ minIntervalMs: 10_000, minScanIntervalMs: 86_400_000, throttle: { cooldownMs: 86_400_000, maxCooldownMs: 604_800_000 } }`.
+`createResponsePolicy` accepts a policy read back from storage and refuses unknown fields and out-of-range
+values.
+
+- **Retry-After** (seconds or an HTTP date, read against `now`) is honoured when it is longer than the
+  policy's cooldown, through the same `parseRetryAfter` as the client.
+- **Strikes** count 429s. A failure that arrives while the origin is already cooling down or under review is
+  reported with `counted: false` and is not another strike. Success alone never clears strikes: call
+  `recordRecovery` when a whole run has succeeded.
+- **Review** (`reviewRequired`) blocks every request until an operator acts. `operatorResume` lifts it once
+  the cooldown has ended; `releaseCooldown` ends a cooldown early, needs a reason and the state the operator
+  saw (it is refused if that changed), and keeps the review unless `liftReview` is set. Both keep the strike
+  history, pacing and scan times, so the next 429 escalates from where it left off. `operatorBreak` adds a
+  break or a pause and never shortens one.
+- **Scans and budgets:** `claimScan` enforces `minScanIntervalMs`; a `RunBudget` (`createRunBudget(n)`, passed
+  to `claimRequest`) caps the requests of one run. For a token-bucket rate inside one process, keep using
+  `createRateBudget`.
+- **Origins** are independent: key state by `originOf(url)`. To cool down a second origin as well (a media
+  host and the site it serves), record the outcome on both states.
+- **Retryable is not safe to repeat.** `repeatAdvice(method, outcome)` says whether the request might succeed
+  later (`retryable`), whether sending it again cannot change anything (`safeToRepeat`: GET, HEAD and OPTIONS
+  only), and `repeat` when both hold. A write is never marked safe to repeat, even when idempotent by
+  specification: a write that timed out may have happened.
+- **Pacing spaces request starts.** `claimRequest` reserves `minIntervalMs` from the claim, and recording a
+  response restarts it from then. It does not stop a second request while one is still in flight for longer
+  than that: to allow one request at a time per origin, hold your own lock around claim, send and record.
+- `OriginStateStore` describes the atomic per-origin update your storage must provide. Record each response
+  against state read fresh through it, never against the state you claimed with.
+- Stored times never pass `MAX_POLICY_TIME_MS` (the last instant a `Date` can hold), so a huge Retry-After
+  ends the cooldown there and every stored time still converts to a `Date`.
+
+What it does not do, on purpose: wait or retry for you, rotate credentials, addresses or identities, solve or
+evade challenges, or recover from access denial without an operator. It does not read `robots.txt`: that is
+a crawler's concern (fetching, caching and matching rules per user agent) and belongs in a crawler library.
+Check it, or any other access rule, before `claimRequest`.

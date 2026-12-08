@@ -16,7 +16,7 @@ viewers, a rich-text editor and document utilities. Use one or combine several. 
 | [`cloudflare-dns`](packages/cloudflare-dns) | Read and change Cloudflare DNS | zod, `dns-plan`, `provider-http` |
 | [`pangolin-client`](packages/pangolin-client) | Use the Pangolin Integration API | zod, `provider-http` |
 | [`purelymail-client`](packages/purelymail-client) | Manage Purelymail mail domains, and plan their DNS records | zod, `dns-plan`, `provider-http` |
-| [`provider-http`](packages/provider-http) | Write a safe API client of your own | nothing |
+| [`provider-http`](packages/provider-http) | Write a safe API client of your own; pace requests and cool down on refusals (`/policy`) | nothing |
 
 ## Hosts and access
 
