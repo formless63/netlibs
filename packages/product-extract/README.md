@@ -45,6 +45,18 @@ const result = extractCatalog(
 Pass `data` as text when you can: numbers then keep every digit. Parsed values are accepted too;
 their numbers are read through JavaScript's shortest round-trip form.
 
+A store that prints only `$` (or `¥`, `kr`) does not say which currency it means, so those
+amounts have no currency. Tell the extractor when you know it:
+
+```ts
+const page = extractProducts({ url, html }, { currency: 'CAD' });
+page.products[0].offers[0].price; // { amount: '24.00', currency: 'CAD' }
+```
+
+The `currency` option applies only to amounts whose source stated no currency. An amount whose
+source stated something that is not a currency code (`"US$"`, `"abc"`) keeps `currency: null`
+and gets an `invalid_currency` diagnostic; the option never overrides what the page said.
+
 ## What it reads
 
 Every page, in this order of trust. When two sources disagree about the same product, the more
@@ -57,7 +69,8 @@ trusted one wins and the disagreement is kept in `conflicts`.
    (`ListPrice`, `StrikethroughPrice` and similar as the regular price, `SalePrice`,
    `valueAddedTaxIncluded`); `inventoryLevel`; GTIN-8/12/13/14, SKU, MPN, ISBN; brand,
    manufacturer, category; images (with `license` when stated); weight and dimensions;
-   `additionalProperty`. Keys are matched case-insensitively (`Offers`).
+   `additionalProperty`; a `BreadcrumbList` as the category of the page's one product when it
+   names none. Keys are matched case-insensitively (`Offers`).
 3. **Embedded storefront JSON**, by platform adapter.
 4. **Microdata** (`itemscope`/`itemprop`), read through the same schema.org rules.
 5. **Platform markup**, by platform adapter.
@@ -68,7 +81,9 @@ Several offers that each name their own SKU or variant URL become variants. Seve
 page stay separate: page-level data (Open Graph, a product form, selectors) joins a structured
 product only when they share an id, SKU, GTIN or URL, the same title (or the page title begins
 with it), or when there is exactly one product. Otherwise it stays separate and a diagnostic says
-so. Two records whose SKUs or GTINs differ are never merged.
+so. Two records whose SKUs or GTINs differ are never merged. GTINs are compared as 14 digits
+(`012345678905` and `0012345678905` are one product). The page's own URL (or `#`, which resolves
+to it) is not an identity: listings often give it to every item.
 
 ## Platform adapters
 
@@ -81,12 +96,12 @@ was built from observed conventions.
 | Adapter | Verified | Experimental |
 | --- | --- | --- |
 | Any storefront (no adapter) | schema.org Product, ProductGroup, Offer, priceSpecification, ItemAvailability; microdata; Open Graph | URL-only page classification |
-| `shopify` | JSON-LD from the `structured_data` Liquid filter (offers with `?variant=` URLs); Liquid product amounts are ×100 even for currencies without subunits; Ajax `.js` fields (`options`, `option1-3`, per-variant `available`, `sku`, `barcode`) | Theme product JSON (`data-product-json`, `ProductJson-*`, variant-picker JSON) and the analytics `meta` global; `/products.json` (not documented by Shopify); `inventory_quantity` (read only when present) |
-| `woocommerce` | Core JSON-LD (Offer or AggregateOffer, `priceSpecification` with `ListPrice`/`SalePrice` and `valueAddedTaxIncluded`); `data-product_variations` keys, and `false` above the variation threshold (variations then load by AJAX and are not read); Store API amounts in minor units | Price, stock and gallery markup of the default templates (themes vary; variation amounts take the currency the price markup states); the Store API's `low_stock_remaining` and `variations` shapes |
-| `bigcommerce` | Cornerstone `data-product-price-with-tax` / `-without-tax`, non-sale and RRP prices, `data-product-sku`, `-upc`, `-stock`; Cornerstone JSON-LD | The platform-injected `BCData` global (its `instock` is ignored: it is unreliable for products with variants) |
+| `shopify` | JSON-LD from the `structured_data` Liquid filter (offers with `?variant=` URLs); Liquid product amounts are ×100 even for currencies without subunits; Ajax `.js` fields (`options`, `option1-3`, per-variant `available`, `sku`, `barcode`); `published_at` / `updated_at` kept as `source.*` facts | Theme product JSON (`data-product-json`, `ProductJson-*`, variant-picker JSON in a script labelled as variant data) and the analytics `meta` global; `/products.json` (not documented by Shopify); `inventory_quantity` (read only when present); ×100 for three-decimal currencies (KWD, BHD …) is assumed, not verified; breadcrumb links as the category when there is no `product_type`; collection cards that print "N in stock" (`.product-item#product-<id>` with one `input[name=id]` variant id; the count joins only on those ids); the product id from Open Graph image paths `…/products/<id>/…`, only when every image agrees and no product JSON was found |
+| `woocommerce` | Core JSON-LD (Offer or AggregateOffer, `priceSpecification` with `ListPrice`/`SalePrice` and `valueAddedTaxIncluded`); `data-product_variations` keys, and `false` above the variation threshold (variations then load by AJAX and are not read); Store API amounts in minor units | Price, stock and gallery markup of the default templates (themes vary; variation amounts take the currency the price markup states); the brand in `.product_meta` (a span labelled "Brand:"); the Store API's `low_stock_remaining` and `variations` shapes |
+| `bigcommerce` | Cornerstone `data-product-price-with-tax` / `-without-tax`, non-sale and RRP prices, `data-product-sku`, `-upc`, `-stock` (read inside `.productView` only); the description tab; Cornerstone JSON-LD | The platform-injected `BCData` global (its `instock` is ignored: it is unreliable for products with variants) |
 | `opencart` | Default theme of 3.0.4.0 and 4.0.2.x/4.1: price and old price, "Ex Tax" line, "Product Code", "Brand", "Availability" (a number there is the stated stock), `product_id`, thumbnails | Only the English labels are read; other languages and custom themes rely on structured data or selectors |
 | `wix` | Wix generates Product structured data for store product pages | Its embedded app state is undocumented and not read |
-| `squarespace` | Squarespace generates Product structured data for product pages (JSON-LD or microdata are both read) | `?format=json` is not an official API and is not supported |
+| `squarespace` | Squarespace generates Product structured data for product pages (JSON-LD or microdata are both read); 7.1 product URLs `/<store>/p/<slug>` | 7.0 product URLs `/shop/<slug>`; `?format=json` is not an official API and is not supported |
 
 ### Your own adapter
 
@@ -111,10 +126,14 @@ extractProducts({ url, html }, { registry: createPlatformRegistry([exampleCart])
 `page` is read-only (`all`, `first`, `meta`, `scripts`, `comments`; elements give `attr`, `text`,
 `rawText`, `all`, `first`, `closest`). `ctx` has the helpers adapters need and nothing that does
 I/O: `parseJson` and `parseJsonAfter` (bounded; numbers keep their source text as `JsonNumber`),
-`amount` (exact decimal from a number or "$1,299.00"), `minorUnits`, `currency`, `availability`,
+`amount` (exact decimal from a number or "$1,299.00"; pass the currency when known so "1.234"
+reads right), `minorUnits`, `currency`, `availability`,
 `quantity`, `resolveUrl`, `schemaProduct`, `diagnostic`. Candidates are validated like any other
 source: invalid amounts, currencies, URLs and counts are dropped with a diagnostic. An adapter
-that throws is skipped with an `adapter_failed` diagnostic. An adapter with a built-in id
+that throws is skipped with an `adapter_failed` diagnostic; so is any built-in reader (JSON-LD,
+microdata, Open Graph, selectors), and the others still run. Give stated currency text to the
+offer as written and let the merge validate it. `facts: [{ field, value }]` on a candidate keeps
+source facts with no field of their own (they appear in `Product.facts` as `source.<field>`). An adapter with a built-in id
 replaces the built-in one; `{ includeDefaults: false }` uses only yours.
 
 `classifyUrl(url, platform?)` classifies a URL without any HTML, for deciding what to fetch.
@@ -125,11 +144,18 @@ replaces the built-in one; `{ includeDefaults: false }` uses only yours.
 - **Money is exact.** Amounts are decimal strings as stated (`"12.50"` stays `"12.50"`). JSON
   is parsed by this package so numbers never pass through a float. Negative amounts are refused.
 - **Currencies are never guessed.** An amount keeps the currency its own source stated: an ISO
-  code, or a symbol that names one currency (`€`, `£`, `₹` …). `$`, `¥` and `kr` give null. The
-  `currency` option sets one for amounts with none.
+  4217 code the runtime knows (`Intl.supportedValuesOf('currency')`), or a symbol that names one
+  currency (`€`, `£`, `₹` …). `$`, `¥` and `kr` give null, and so do three capital letters that
+  are not a known code. A `priceSpecification` keeps its own `priceCurrency`. The `currency`
+  option sets one only for amounts whose source stated none.
+- **Display amounts follow the currency's minor digits.** "KWD 12.345" is 12.345; "$1,299" is
+  1299. "1,299" or "1.299" with no currency at all is ambiguous and gives null, unless the
+  `currency` or `decimalSeparator` option decides it.
 - **Prices stay with their offer, variant and currency.** Offers in different currencies are
   never merged.
 - **Tax** is reported only when stated: `taxIncluded`, `priceIncludingTax`, `priceExcludingTax`.
+  `taxIncluded` describes `price`, so it is set only from a specification of that same amount;
+  a specification of another amount fills `priceIncludingTax` or `priceExcludingTax` only.
 - **Stock counts are only what the source states** (`inventoryLevel`, "12 in stock", a theme's
   stock field). Availability never becomes a count, and a count of null means "not stated".
 - **Availability is what the page said**, not an event. A change to `out_of_stock` or `sold_out`
@@ -140,16 +166,26 @@ replaces the built-in one; `{ includeDefaults: false }` uses only yours.
   valid, and a bad check digit is reported.
 - **URLs** are resolved against the page and must be http or https without credentials;
   fragments and tracking parameters (`utm_*`, `gclid`, `fbclid` …) are removed. A canonical URL
-  on another site (other than a `www.` difference) is ignored.
+  on another host (other than a `www.` difference), another port, or downgraded from https to
+  http is ignored.
+- **Hosts are not filtered.** URLs naming `localhost`, loopback or private addresses are returned
+  as written: they are only data here. If you fetch URLs from a result, check the host first
+  (for example with `isPrivateHost` from `@formless63/provider-http`).
+- **Strings from JSON are well-formed.** Unpaired surrogates become U+FFFD (with a
+  `json_repaired` diagnostic). In the lenient reading of page JSON, a string with an escape
+  JSON does not define (`\x41`, `\'`) is read as null with a `malformed_json` diagnostic.
 
 ## Limits
 
 All input is untrusted. HTML over the limit is refused; other limits truncate and add a
-`limit_reached` diagnostic. Pass `limits` to change any of them.
+`limit_reached` diagnostic. Pass `limits` to change any of them. Work is linear in the input:
+nesting is capped at `maxDomDepth` in one pass before parsing, text walks are iterative
+and stop at the text limits, and microdata scopes are resolved in one walk.
 
 | Limit | Default |
 | --- | --- |
 | `maxHtmlLength` | 5,000,000 characters |
+| `maxDomDepth` (an element that would nest deeper becomes a sibling at that depth; nothing is dropped) | 512 |
 | `maxJsonLength` (one JSON-LD block, embedded blob or catalog payload) | 2,000,000 characters |
 | `maxJsonDepth` / `maxJsonNodes` | 64 / 200,000 |
 | `maxJsonLdBlocks` | 64 |

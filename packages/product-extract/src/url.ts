@@ -1,4 +1,11 @@
-/** URL handling for untrusted page data: http(s) only, no credentials, bounded length. */
+/**
+ * URL handling for untrusted page data: http(s) only, no credentials, bounded length.
+ *
+ * Hosts are not filtered: a URL naming `localhost`, `127.0.0.1`, `[::1]` or a private range is
+ * returned as written, since it is only data here. A caller that fetches URLs taken from
+ * extraction results must check the host first (for example with `isPrivateHost` from
+ * `@formless63/provider-http`).
+ */
 
 const MAX_URL_LENGTH = 4096;
 const TRACKING = /^(utm_[a-z0-9_]+|fbclid|gclid|gbraid|wbraid|msclkid|dclid|yclid|mc_cid|mc_eid|_ga|_gl|igshid|srsltid)$/i;
@@ -50,10 +57,24 @@ export function hostMatches(host: string, domain: string): boolean {
 }
 
 /**
- * Whether two hosts are the same site for canonical URLs: equal, ignoring one leading `www.`.
- * Deliberately strict: a page cannot claim another site's URL as its canonical address.
+ * Whether `candidate` may stand for `page` as its canonical address: the same host (ignoring one
+ * leading `www.`), the same port, and the same scheme or an upgrade from http to https. A
+ * downgrade to http or a different port is refused. Deliberately strict: a page cannot claim
+ * another site's URL as its canonical address.
  */
-export function sameSite(a: string, b: string): boolean {
+export function sameSite(candidate: string, page: string): boolean {
+  let a: URL;
+  let b: URL;
+  try {
+    a = new URL(candidate);
+    b = new URL(page);
+  } catch {
+    return false;
+  }
   const strip = (h: string): string => h.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
-  return strip(a) === strip(b);
+  if (strip(a.hostname) !== strip(b.hostname)) return false;
+  const port = (u: URL): string => u.port || (u.protocol === 'https:' ? '443' : u.protocol === 'http:' ? '80' : '');
+  if (a.protocol === b.protocol) return port(a) === port(b);
+  // http page, https canonical on default ports: an upgrade.
+  return a.protocol === 'https:' && b.protocol === 'http:' && a.port === '' && b.port === '';
 }

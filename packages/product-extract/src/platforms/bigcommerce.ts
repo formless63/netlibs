@@ -1,11 +1,11 @@
 import type { AdapterContext, CandidateOffer, PlatformAdapter, ProductCandidate } from '../candidate.ts';
-import type { Page } from '../dom.ts';
+import type { Page, PageElement } from '../dom.ts';
 import { field, isObject, JsonNumber, text, type JsonValue } from '../json.ts';
 import type { Money } from '../types.ts';
 import { anyHost, assetHosts, breadcrumb, pathOf, score, scriptContaining } from './shared.ts';
 
-function shown(page: Page, selector: string, ctx: AdapterContext): Money | null {
-  const el = page.first(selector);
+function shown(view: PageElement, selector: string, ctx: AdapterContext): Money | null {
+  const el = view.first(selector);
   const t = el?.text();
   if (!t) return null;
   const amount = ctx.amount(t);
@@ -16,15 +16,16 @@ function shown(page: Page, selector: string, ctx: AdapterContext): Money | null 
 function themeCandidate(page: Page, ctx: AdapterContext): ProductCandidate | null {
   const view = page.first('.productView');
   if (!view) return null;
-  const withTax = shown(page, '[data-product-price-with-tax]', ctx);
-  const withoutTax = shown(page, '[data-product-price-without-tax]', ctx);
-  const nonSaleWith = shown(page, '[data-product-non-sale-price-with-tax]', ctx);
-  const nonSaleWithout = shown(page, '[data-product-non-sale-price-without-tax]', ctx);
-  const rrpWith = shown(page, '[data-product-rrp-with-tax]', ctx);
-  const rrpWithout = shown(page, '[data-product-rrp-price-without-tax]', ctx);
+  // Read inside the product view only: related-product cards repeat the same attributes.
+  const withTax = shown(view, '[data-product-price-with-tax]', ctx);
+  const withoutTax = shown(view, '[data-product-price-without-tax]', ctx);
+  const nonSaleWith = shown(view, '[data-product-non-sale-price-with-tax]', ctx);
+  const nonSaleWithout = shown(view, '[data-product-non-sale-price-without-tax]', ctx);
+  const rrpWith = shown(view, '[data-product-rrp-with-tax]', ctx);
+  const rrpWithout = shown(view, '[data-product-rrp-price-without-tax]', ctx);
   const taxIncluded = withTax ? true : withoutTax ? false : null;
   const regular = taxIncluded ? (nonSaleWith ?? rrpWith) : (nonSaleWithout ?? rrpWithout);
-  const stockText = page.first('[data-product-stock]')?.text() ?? null;
+  const stockText = view.first('[data-product-stock]')?.text() ?? null;
   const offer: CandidateOffer = {
     price: withTax ?? withoutTax,
     regularPrice: regular,
@@ -34,7 +35,7 @@ function themeCandidate(page: Page, ctx: AdapterContext): ProductCandidate | nul
     // The theme prints the stock level only when the store shows it.
     stockQuantity: ctx.quantity(stockText),
   };
-  const productId = page.first('input[name="product_id"]')?.attr('value') ?? null;
+  const productId = view.first('input[name="product_id"]')?.attr('value') ?? null;
   const images = page
     .all('.productView-thumbnail-link, .productView-image [data-zoom-image], .productView-image img')
     .map((el) => el.attr('data-image-gallery-zoom-image-url') ?? el.attr('href') ?? el.attr('data-zoom-image') ?? el.attr('data-src') ?? el.attr('src'))
@@ -45,11 +46,12 @@ function themeCandidate(page: Page, ctx: AdapterContext): ProductCandidate | nul
     locator: '.productView',
     scope: 'page',
     title: view.first('.productView-title')?.text() ?? null,
-    brand: page.first('[data-product-brand]')?.text() || view.first('.productView-brand')?.text() || null,
+    brand: view.first('[data-product-brand]')?.text() || view.first('.productView-brand')?.text() || null,
+    description: page.first('#tab-description, .productView-description')?.text() || null,
     category: breadcrumb(page, '.breadcrumbs .breadcrumb a, nav[aria-label="Breadcrumb"] a'),
     identifiers: {
-      sku: page.first('[data-product-sku]')?.text() ?? null,
-      upc: page.first('[data-product-upc]')?.text() ?? null,
+      sku: view.first('[data-product-sku]')?.text() ?? null,
+      upc: view.first('[data-product-upc]')?.text() ?? null,
       platform: productId ? { bigcommerceProductId: productId } : null,
     },
     images,

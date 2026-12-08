@@ -29,6 +29,8 @@ export interface ContextOptions {
   limits: Limits;
   diagnostics: Diagnostics;
   decimalSeparator: '.' | ',' | undefined;
+  /** The caller's fallback currency; decides ambiguous display amounts when nothing else does. */
+  currency?: string | null | undefined;
 }
 
 export function createContext(options: ContextOptions): AdapterContext {
@@ -43,16 +45,21 @@ export function createContext(options: ContextOptions): AdapterContext {
         return null;
       }
       if (result.repaired) diagnostics.add('json_repaired', 'JSON read after repairing common mistakes', locator);
+      if (result.notes.invalidEscapes > 0) diagnostics.add('malformed_json', `${result.notes.invalidEscapes} string(s) with an escape JSON does not define read as null`, locator);
+      if (result.notes.loneSurrogates > 0) diagnostics.add('json_repaired', `${result.notes.loneSurrogates} string(s) with unpaired surrogates; replaced with U+FFFD`, locator);
       return result.value;
     },
     parseJsonAfter(text, marker, locator) {
       const slice = sliceBalanced(text, marker, limits.maxJsonLength);
       return slice === null ? null : ctx.parseJson(slice, locator);
     },
-    amount(value) {
+    amount(value, currency) {
       if (value instanceof JsonNumber) return decimalFromNumberText(value.source);
       if (typeof value !== 'string') return null;
-      return decimalFromNumberText(value) ?? decimalFromPriceText(value, { decimalSeparator: options.decimalSeparator });
+      return (
+        decimalFromNumberText(value) ??
+        decimalFromPriceText(value, { decimalSeparator: options.decimalSeparator, currency: currency ?? currencyFromText(value) ?? options.currency })
+      );
     },
     minorUnits(value, digits) {
       const t = value instanceof JsonNumber ? value.source : typeof value === 'string' ? value.trim() : null;

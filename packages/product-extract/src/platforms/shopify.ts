@@ -3,26 +3,36 @@ import type { Page } from '../dom.ts';
 import { asList, field, isObject, JsonNumber, text, type JsonObject, type JsonValue } from '../json.ts';
 import type { ExtractionMethod, OptionAxis } from '../types.ts';
 import { stripTags } from '../values.ts';
-import { anyHost, assetHosts, pathOf, score, scriptContaining } from './shared.ts';
+import { anyHost, assetHosts, breadcrumb, pathOf, score, scriptContaining } from './shared.ts';
 
 export interface ShopifyProductOptions {
   /**
    * `cents`: amounts are integers ×100, as in `{{ product | json }}`, the Ajax `/products/<handle>.js`
    * response and theme JSON (Shopify documents ×100 even for currencies without subunits).
+   * Experimental: for three-decimal currencies (KWD, BHD, JOD, OMR, TND) the ×100 reading is
+   * assumed, not verified against a live store.
    * `decimal`: amounts are decimal strings, as in the storefront `/products.json` listing.
    */
   amounts: 'cents' | 'decimal';
   /** Storefront origin for building product and variant URLs. */
   origin: string | null;
+  /** Currency as the source stated it (validated in the merge). */
   currency: string | null;
   method: ExtractionMethod;
   scope: 'page' | 'item';
   locator: string;
+  /** Category path to use when the product has no `product_type` (a breadcrumb). */
+  category?: string[] | null;
 }
 
-function amountOf(v: JsonValue | undefined, ctx: AdapterContext, mode: 'cents' | 'decimal'): string | null {
+function amountOf(v: JsonValue | undefined, ctx: AdapterContext, o: ShopifyProductOptions): string | null {
   if (v === undefined || v === null) return null;
-  return mode === 'cents' ? ctx.minorUnits(v, 2) : ctx.amount(v);
+  if (o.amounts === 'decimal') return ctx.amount(v, ctx.currency(o.currency));
+  const amount = ctx.minorUnits(v, 2);
+  if (amount === null) {
+    ctx.diagnostic('invalid_amount', `amount "${String(text(v)).slice(0, 40)}" is not whole cents; not read`, o.locator);
+  }
+  return amount;
 }
 
 /** Shopify's product JSON (Liquid `product | json`, Ajax `.js`, or one entry of `/products.json`). */
@@ -33,7 +43,7 @@ export function shopifyProduct(p: JsonObject, ctx: AdapterContext, o: ShopifyPro
     .map((opt) => (isObject(opt) ? text(field(opt, 'name')) : text(opt)))
     .filter((n): n is string => n !== null);
   const money = (v: JsonValue | undefined) => {
-    const amount = amountOf(v, ctx, o.amounts);
+    const amount = amountOf(v, ctx, o);
     return amount === null ? null : { amount, currency: o.currency };
   };
   const images = asList(field(p, 'images')).map((img) => (isObject(img) ? text(field(img, 'src')) : text(img)));
@@ -78,6 +88,11 @@ export function shopifyProduct(p: JsonObject, ctx: AdapterContext, o: ShopifyPro
   const body = text(field(p, 'body_html')) ?? text(field(p, 'description'));
   const tags = field(p, 'tags');
   const tagList = Array.isArray(tags) ? tags.map(text).filter((t): t is string => t !== null) : (text(tags) ?? '').split(',').map((t) => t.trim()).filter(Boolean);
+  const facts = (['published_at', 'updated_at', 'created_at'] as const).flatMap((key) => {
+    const value = text(field(p, key));
+    return value ? [{ field: key, value }] : [];
+  });
+  const productType = text(field(p, 'product_type'));
   return {
     method: o.method,
     locator: o.locator,
@@ -85,13 +100,14 @@ export function shopifyProduct(p: JsonObject, ctx: AdapterContext, o: ShopifyPro
     title: text(field(p, 'title')),
     description: body === null ? null : stripTags(body),
     brand: text(field(p, 'vendor')),
-    category: text(field(p, 'product_type')) ? [text(field(p, 'product_type'))!] : null,
+    category: productType ? [productType] : o.category && o.category.length > 0 ? o.category : null,
     url: productUrl,
     identifiers: { platform: { ...(id ? { shopifyProductId: id } : {}), ...(handle ? { shopifyHandle: handle } : {}) } },
     images: images.filter((u): u is string => u !== null).map((url) => ({ url })),
     optionAxes: trivial ? [] : optionAxes,
     attributes: tagList.slice(0, 50).map((value) => ({ name: 'tag', value })),
     variants: trivial ? variants.map((v) => ({ ...v, options: [] })) : variants,
+    facts,
   };
 }
 
@@ -100,11 +116,110 @@ function storefrontCurrency(page: Page, ctx: AdapterContext): string | null {
   if (script) {
     const v = ctx.parseJsonAfter(script, /Shopify\.currency\s*=\s*/, 'script:Shopify.currency');
     if (isObject(v)) {
-      const c = ctx.currency(text(field(v, 'active')));
-      if (c) return c;
+      const c = text(field(v, 'active'));
+      if (c) return c.trim();
     }
   }
-  return ctx.currency(page.meta('og:price:currency')[0] ?? null);
+  return page.meta('og:price:currency')[0]?.trim() || null;
+}
+
+/** A variant list as variant pickers embed it: every entry has a numeric id, a price and option values. */
+const looksLikeVariantList = (v: JsonValue | null): v is JsonObject[] =>
+  Array.isArray(v) &&
+  v.length > 0 &&
+  v.length <= 2000 &&
+  v.every(
+    (x) =>
+      isObject(x) &&
+      /^\d+$/.test(text(x['id']) ?? '') &&
+      x['price'] instanceof JsonNumber &&
+      (x['option1'] !== undefined || x['public_title'] !== undefined) &&
+      x['title'] !== undefined,
+  );
+
+function mainProduct(page: Page, ctx: AdapterContext, base: Omit<ShopifyProductOptions, 'locator'>): ProductCandidate | null {
+  // Theme product JSON: `<script type="application/json" data-product-json>` and similar.
+  let variantsOnly: JsonObject[] | null = null;
+  const scripts = page.scripts('application/json').slice(0, 50);
+  for (const [i, el] of scripts.entries()) {
+    const raw = el.rawText();
+    const hinted = el.attr('data-product-json') !== null || /^ProductJson/i.test(el.attr('id') ?? '');
+    // A bare variant list is read only from a script its theme labels as variant data.
+    const variantHint = el.attr('data-variant-json') !== null || /variant/i.test(`${el.attr('id') ?? ''} ${el.attr('class') ?? ''}`);
+    const shaped = raw.includes('"variants"') && raw.includes('"price"');
+    const listShaped = raw.trimStart().startsWith('[') && raw.includes('"option1"');
+    if (!hinted && !shaped && !(listShaped && variantHint)) continue;
+    const v = ctx.parseJson(raw, `script[application/json][${i}]`);
+    if (looksLikeProduct(v)) return shopifyProduct(v, ctx, { ...base, locator: `script[application/json][${i}]` });
+    if (variantHint && looksLikeVariantList(v)) variantsOnly ??= v;
+  }
+  // Variant pickers that embed only the variant list.
+  if (variantsOnly) {
+    return shopifyProduct(Object.assign(Object.create(null) as JsonObject, { variants: variantsOnly }), ctx, { ...base, locator: 'variant-picker json' });
+  }
+  // Analytics globals: `var meta = {"product": {...}}`.
+  const analytics = scriptContaining(page, 'ShopifyAnalytics');
+  if (analytics) {
+    const meta = ctx.parseJsonAfter(analytics, /var meta\s*=\s*/, 'script:ShopifyAnalytics.meta');
+    const product = isObject(meta) ? meta['product'] : undefined;
+    if (isObject(product) && Array.isArray(product['variants'])) {
+      const shaped = Object.assign(Object.create(null) as JsonObject, product, {
+        variants: product['variants'].filter(isObject).map((v) => Object.assign(Object.create(null) as JsonObject, v, { title: v['public_title'] ?? v['name'] ?? null })),
+      });
+      return shopifyProduct(shaped, ctx, { ...base, locator: 'script:ShopifyAnalytics.meta' });
+    }
+  }
+  return null;
+}
+
+/**
+ * The product id in Open Graph image URLs of the form `…/products/<id>/<file>`, when every such
+ * image names the same id. A file name that merely starts with digits is not an id.
+ */
+function productIdFromImages(page: Page): string | null {
+  const ids = new Set<string>();
+  for (const content of [...page.meta('og:image'), ...page.meta('og:image:secure_url')].slice(0, 20)) {
+    const m = /\/products\/(\d{6,20})\//.exec(content);
+    if (m) ids.add(m[1]!);
+  }
+  return ids.size === 1 ? [...ids][0]! : null;
+}
+
+/**
+ * Collection cards that print an explicit "N in stock". A count is kept only when the card names
+ * exactly one product id (`id="product-<id>"`) and one variant id (`input[name=id]`), and cards
+ * repeating that pair agree; position, title and SKU are never used to join.
+ */
+function collectionStock(page: Page, ctx: AdapterContext): ProductCandidate[] {
+  const cards = new Map<string, { productId: string; variantId: string; quantity: number; title: string | null; url: string | null } | null>();
+  for (const card of page.all('.product-item[id^="product-"]').slice(0, ctx.limits.maxProducts * 2)) {
+    const productId = /^product-(\d+)$/.exec(card.attr('id') ?? '')?.[1];
+    const variantIds = [...new Set(card.all('form input[name="id"]').map((el) => el.attr('value') ?? ''))];
+    const stock = card.first('.product-inventory span, .product-inventory')?.text() ?? '';
+    const qty = /^(\d{1,3}(?:,\d{3})*|\d+) in stock$/i.exec(stock.trim())?.[1];
+    if (!productId || variantIds.length !== 1 || !/^\d+$/.test(variantIds[0]!) || !qty) continue;
+    const quantity = Number(qty.replace(/,/g, ''));
+    if (!Number.isSafeInteger(quantity)) continue;
+    const key = `${productId}:${variantIds[0]}`;
+    const prior = cards.get(key);
+    const link = card.first('a[href*="/products/"]');
+    const entry = { productId, variantId: variantIds[0]!, quantity, title: link?.text() || null, url: ctx.resolveUrl(link?.attr('href'), 'collection card') };
+    cards.set(key, prior === undefined || prior?.quantity === quantity ? entry : null);
+  }
+  const out: ProductCandidate[] = [];
+  for (const card of cards.values()) {
+    if (!card) continue;
+    out.push({
+      method: 'platform-html',
+      scope: 'item',
+      locator: `.product-item#product-${card.productId}`,
+      title: card.title,
+      url: card.url,
+      identifiers: { platform: { shopifyProductId: card.productId } },
+      variants: [{ identifiers: { platform: { shopifyVariantId: card.variantId } }, offers: [{ stockQuantity: card.quantity, availability: card.quantity > 0 ? 'in_stock' : null }] }],
+    });
+  }
+  return out;
 }
 
 const looksLikeProduct = (v: JsonValue | null): v is JsonObject =>
@@ -137,34 +252,24 @@ export const shopifyAdapter: PlatformAdapter = {
   extract(page, ctx) {
     const currency = storefrontCurrency(page, ctx);
     const origin = new URL(page.url).origin;
-    const base = { amounts: 'cents' as const, origin, currency, method: 'embedded-json' as const, scope: 'page' as const };
-    // Theme product JSON: `<script type="application/json" data-product-json>` and similar.
-    let variantsOnly: JsonValue[] | null = null;
-    const scripts = page.scripts('application/json').slice(0, 50);
-    for (const [i, el] of scripts.entries()) {
-      const raw = el.rawText();
-      const hinted = el.attr('data-product-json') !== null || /^ProductJson/i.test(el.attr('id') ?? '');
-      if (!hinted && !(raw.includes('"variants"') && raw.includes('"price"')) && !(raw.trimStart().startsWith('[') && raw.includes('"option1"'))) continue;
-      const v = ctx.parseJson(raw, `script[application/json][${i}]`);
-      if (looksLikeProduct(v)) return [shopifyProduct(v, ctx, { ...base, locator: `script[application/json][${i}]` })];
-      if (Array.isArray(v) && v.some((x) => isObject(x) && text(x['id']) !== null && x['price'] !== undefined)) variantsOnly ??= v;
-    }
-    // Variant pickers that embed only the variant list.
-    if (variantsOnly) {
-      return [shopifyProduct(Object.assign(Object.create(null) as JsonObject, { variants: variantsOnly }), ctx, { ...base, locator: 'variant-picker json' })];
-    }
-    // Analytics globals: `var meta = {"product": {...}}`.
-    const analytics = scriptContaining(page, 'ShopifyAnalytics');
-    if (analytics) {
-      const meta = ctx.parseJsonAfter(analytics, /var meta\s*=\s*/, 'script:ShopifyAnalytics.meta');
-      const product = isObject(meta) ? meta['product'] : undefined;
-      if (isObject(product) && Array.isArray(product['variants'])) {
-        const shaped = Object.assign(Object.create(null) as JsonObject, product, {
-          variants: product['variants'].filter(isObject).map((v) => Object.assign(Object.create(null) as JsonObject, v, { title: v['public_title'] ?? v['name'] ?? null })),
+    const category = breadcrumb(page, 'nav.breadcrumb a, .breadcrumb a, .breadcrumbs a');
+    const base = { amounts: 'cents' as const, origin, currency, method: 'embedded-json' as const, scope: 'page' as const, category };
+    const out = [...collectionStock(page, ctx)];
+    const main = mainProduct(page, ctx, base);
+    if (main) out.push(main);
+    else {
+      const fromImage = productIdFromImages(page);
+      if (fromImage && shopifyAdapter.classifyUrl?.(new URL(page.url)) === 'product') {
+        out.push({
+          method: 'platform-html',
+          scope: 'page',
+          locator: 'meta[og:image]',
+          title: page.meta('og:title')[0] ?? null,
+          category,
+          identifiers: { platform: { shopifyProductId: fromImage } },
         });
-        return [shopifyProduct(shaped, ctx, { ...base, locator: 'script:ShopifyAnalytics.meta' })];
       }
     }
-    return [];
+    return out;
   },
 };

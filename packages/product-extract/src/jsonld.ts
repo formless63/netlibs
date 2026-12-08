@@ -58,6 +58,7 @@ export function schemaCandidates(
 ): ProductCandidate[] {
   const byId = new Map<string, JsonObject>();
   const products: Found[] = [];
+  let crumbs: JsonObject | null = null;
   // Product nodes include variants, so the cap leaves room for one product's variants.
   const cap = ctx.limits.maxProducts * 2 + ctx.limits.maxVariants;
   for (const doc of docs) {
@@ -72,6 +73,7 @@ export function schemaCandidates(
           if (!prior || Object.keys(prior).length < Object.keys(node).length) byId.set(id, node);
         }
         if (isProductNode(node) && products.length < cap) products.push({ node, locator });
+        if (crumbs === null && typesOf(node).includes('breadcrumblist')) crumbs = node;
       },
       ctx.limits.maxJsonNodes,
     );
@@ -128,7 +130,34 @@ export function schemaCandidates(
     // Offers' itemOffered and similar nested Products are still products; ItemList pages yield many.
     out.push(schemaProduct(f.node, ctx, deref, method, f.locator, extra.get(f.node) ?? []));
   }
+  // A page's BreadcrumbList is the category path of its one product, when the product has none.
+  const only = out.length === 1 ? out[0]! : null;
+  if (crumbs && only && !only.category?.length) {
+    const path = breadcrumbPath(crumbs, deref, only.title ?? null);
+    if (path.length > 0) only.category = path;
+  }
   return out;
+}
+
+/** Names of a BreadcrumbList's items by position, without a leading "Home" or the product itself. */
+function breadcrumbPath(list: JsonObject, deref: Deref, title: string | null): string[] {
+  const items = asList(deref(field(list, 'itemListElement')))
+    .slice(0, 30)
+    .map((raw, i) => {
+      const el = deref(raw);
+      if (!isObject(el)) return null;
+      const item = deref(field(el, 'item'));
+      const name = text(field(el, 'name')) ?? (isObject(item) ? text(field(item, 'name')) : null);
+      const pos = Number(text(field(el, 'position')) ?? i + 1);
+      return name ? { name: name.trim(), pos: Number.isFinite(pos) ? pos : i + 1 } : null;
+    })
+    .filter((x): x is { name: string; pos: number } => x !== null && x.name !== '')
+    .sort((a, b) => a.pos - b.pos)
+    .map((x) => x.name);
+  if (items[0] && /^(home|shop|start)$/i.test(items[0])) items.shift();
+  const last = items[items.length - 1];
+  if (last && title && last.toLowerCase() === title.trim().toLowerCase()) items.pop();
+  return items.slice(0, 20);
 }
 
 /** True when the documents contain an ItemList or CollectionPage, i.e. a listing. */

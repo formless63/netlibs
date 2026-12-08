@@ -96,7 +96,7 @@ describe('schema.org ProductGroup', () => {
 
 describe('WooCommerce', () => {
   it('reads a variable product: range, variations, axis labels and stated counts', () => {
-    const result = extractProducts({ url: 'https://goods.example.org/product/canvas-tote/', html: fixture('woocommerce-variable.html') });
+    const result = extractProducts({ url: 'https://goods.example.net/product/canvas-tote/', html: fixture('woocommerce-variable.html') });
     expect(result.platform?.id).toBe('woocommerce');
     expect(result.pageType).toBe('product');
     const p = only(result.products);
@@ -116,7 +116,7 @@ describe('WooCommerce', () => {
   });
 
   it('reads a simple product on sale with tax-inclusive list and sale prices', () => {
-    const result = extractProducts({ url: 'https://goods.example.org/product/enamel-mug/', html: fixture('woocommerce-simple.html') });
+    const result = extractProducts({ url: 'https://goods.example.net/product/enamel-mug/', html: fixture('woocommerce-simple.html') });
     expect(result.platform?.id).toBe('woocommerce');
     const p = only(result.products);
     expect(p.identifiers).toMatchObject({ sku: 'MUG-ENM', gtin: '9780306406157', isbn: '9780306406157', platform: { wooProductId: '42' } });
@@ -162,7 +162,7 @@ describe('BigCommerce', () => {
 
 describe('OpenCart', () => {
   it('reads 3.0 markup: special price, ex-tax line and a displayed stock count', () => {
-    const result = extractProducts({ url: 'https://cables.example.co.uk/index.php?route=product/product&product_id=50', html: fixture('opencart3.html') });
+    const result = extractProducts({ url: 'https://cables.example.test/index.php?route=product/product&product_id=50', html: fixture('opencart3.html') });
     expect(result.platform?.id).toBe('opencart');
     expect(result.pageType).toBe('product');
     const p = only(result.products);
@@ -178,13 +178,13 @@ describe('OpenCart', () => {
       availability: 'in_stock',
     });
     expect(p.images.map((i) => i.url)).toEqual([
-      'https://cables.example.co.uk/image/cache/catalog/signal-cable-800x800.jpg',
-      'https://cables.example.co.uk/image/cache/catalog/signal-cable-end-800x800.jpg',
+      'https://cables.example.test/image/cache/catalog/signal-cable-800x800.jpg',
+      'https://cables.example.test/image/cache/catalog/signal-cable-end-800x800.jpg',
     ]);
   });
 
   it('reads 4.0 markup without inventing a count', () => {
-    const result = extractProducts({ url: 'https://cables.example.co.uk/index.php?route=product/product&product_id=51', html: fixture('opencart4.html') });
+    const result = extractProducts({ url: 'https://cables.example.test/index.php?route=product/product&product_id=51', html: fixture('opencart4.html') });
     expect(result.platform?.id).toBe('opencart');
     const p = only(result.products);
     expect(p.offers[0]).toMatchObject({ price: { amount: '60.00', currency: 'GBP' }, taxIncluded: null, availability: 'preorder', stockQuantity: null });
@@ -194,11 +194,11 @@ describe('OpenCart', () => {
 
 describe('hosted builders', () => {
   it('Wix: reads PascalCase Offers and image objects', () => {
-    const result = extractProducts({ url: 'https://www.retro.example.com/product-page/scaler-board', html: fixture('wix.html') });
+    const result = extractProducts({ url: 'https://www.pottery.example.com/product-page/ceramic-mug', html: fixture('wix.html') });
     expect(result.platform?.id).toBe('wix');
     expect(result.pageType).toBe('product');
     const p = only(result.products);
-    expect(p.offers[0]).toMatchObject({ price: { amount: '349.99', currency: 'CAD' }, availability: 'preorder', seller: 'Fictional Retro' });
+    expect(p.offers[0]).toMatchObject({ price: { amount: '349.99', currency: 'CAD' }, availability: 'preorder', seller: 'Fictional Pottery' });
     expect(p.images.map((i) => i.alt)).toEqual(['Front', null]);
   });
 

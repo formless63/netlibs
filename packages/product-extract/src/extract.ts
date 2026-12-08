@@ -11,7 +11,7 @@ import { openGraphCandidate } from './opengraph.ts';
 import { defaultRegistry, type PlatformRegistry } from './registry.ts';
 import { selectorCandidate, type SelectorRules } from './selectors.ts';
 import type { PageExtraction, PageType, PlatformMatch, Product } from './types.ts';
-import { hostOf, resolveUrl, sameSite } from './url.ts';
+import { resolveUrl, sameSite } from './url.ts';
 
 export interface PageInput {
   /** The page's URL: the base for relative links. http or https. */
@@ -119,15 +119,21 @@ function classifyPage(page: Page, adapter: PlatformAdapter | null, products: Pro
   return byUrl;
 }
 
+function openPage(url: string, html: string, limits: Limits, diagnostics: Diagnostics): PageView {
+  const page = new PageView(url, html, { maxDomDepth: limits.maxDomDepth, textCap: Math.max(limits.maxTextLength, limits.maxDescriptionLength), rawCap: limits.maxJsonLength });
+  if (page.droppedTags > 0) {
+    diagnostics.add('limit_reached', `${page.droppedTags} elements nested deeper than ${limits.maxDomDepth} were moved up a level`, null);
+  }
+  return page;
+}
+
 function canonicalOf(page: Page, ctx: AdapterContext): string | null {
   const href = page.first('link[rel~="canonical"][href]')?.attr('href') ?? page.meta('og:url')[0] ?? null;
   if (!href) return null;
   const url = ctx.resolveUrl(href, 'link[rel=canonical]');
   if (!url) return null;
-  const a = hostOf(url);
-  const b = hostOf(page.url);
-  if (!a || !b || !sameSite(a, b)) {
-    ctx.diagnostic('cross_host_url', 'canonical URL points at another site; ignored', 'link[rel=canonical]');
+  if (!sameSite(url, page.url)) {
+    ctx.diagnostic('cross_host_url', 'canonical URL points at another site, port or a downgraded scheme; ignored', 'link[rel=canonical]');
     return null;
   }
   return url;
@@ -147,8 +153,8 @@ export function extractProducts(input: PageInput, options: ExtractOptions = {}):
   if (options.currency !== undefined && fallbackCurrency === null) throw new ProductExtractError('invalid_input', 'currency must be a three-letter ISO 4217 code');
   const registry = options.registry ?? defaultRegistry;
   const diagnostics = new Diagnostics(limits.maxDiagnostics);
-  const ctx = createContext({ baseUrl: url, limits, diagnostics, decimalSeparator: options.decimalSeparator });
-  const page = new PageView(url, input.html);
+  const ctx = createContext({ baseUrl: url, limits, diagnostics, decimalSeparator: options.decimalSeparator, currency: fallbackCurrency });
+  const page = openPage(url, input.html, limits, diagnostics);
 
   let adapter: PlatformAdapter | null = null;
   let platform: PlatformMatch | null = null;
@@ -162,40 +168,52 @@ export function extractProducts(input: PageInput, options: ExtractOptions = {}):
     platform = found?.match ?? null;
   }
 
-  const jsonLd = readJsonLd(page, ctx);
-  const microdata = readMicrodata(page, limits.maxJsonNodes, limits.maxProducts * 2);
-  const candidates: ProductCandidate[] = [...schemaCandidates(jsonLd, ctx, 'json-ld'), ...schemaCandidates(microdata, ctx, 'microdata')];
-  const og = openGraphCandidate(page, ctx);
+  // Every reader is isolated: a failure in one (a bug, or input that exhausts the stack) becomes a
+  // diagnostic and the others still run.
+  const guard = <T>(what: string, fallback: T, run: () => T): T => {
+    try {
+      return run();
+    } catch (error) {
+      diagnostics.add('adapter_failed', `${what} failed${error instanceof RangeError ? ' (input too deeply nested)' : ''}`, null);
+      return fallback;
+    }
+  };
+  const isCandidate = (c: unknown): c is ProductCandidate =>
+    c !== null && typeof c === 'object' && typeof (c as ProductCandidate).method === 'string';
+  const jsonLd = guard('JSON-LD reader', [], () => readJsonLd(page, ctx));
+  const microdata = guard('microdata reader', [], () => readMicrodata(page, limits.maxJsonNodes, limits.maxProducts * 2));
+  const candidates: ProductCandidate[] = [
+    ...guard('JSON-LD products', [], () => schemaCandidates(jsonLd, ctx, 'json-ld')),
+    ...guard('microdata products', [], () => schemaCandidates(microdata, ctx, 'microdata')),
+  ];
+  const og = guard('Open Graph reader', null, () => openGraphCandidate(page, ctx));
   if (og) candidates.push(og);
   if (adapter?.extract) {
-    try {
-      const found = adapter.extract(page, ctx);
-      if (Array.isArray(found)) candidates.push(...found.filter((c) => c && typeof c === 'object' && typeof c.method === 'string'));
-    } catch {
-      diagnostics.add('adapter_failed', `adapter "${adapter.id}" failed in extract`, null);
-    }
+    const found = guard(`adapter "${adapter.id}" extract`, null, () => adapter.extract!(page, ctx));
+    if (Array.isArray(found)) candidates.push(...found.filter(isCandidate));
   }
   if (options.selectors) {
-    const c = selectorCandidate(page, options.selectors, ctx);
+    const selectors = options.selectors;
+    const c = guard('selector rules', null, () => selectorCandidate(page, selectors, ctx));
     if (c) candidates.push(c);
   }
 
-  const canonicalUrl = canonicalOf(page, ctx);
+  const canonicalUrl = guard('canonical URL', null, () => canonicalOf(page, ctx));
   const pageUrls = new Set([url, ...(canonicalUrl ? [canonicalUrl] : [])]);
-  const products = buildProducts(candidates, {
+  const products = guard('merge', [] as Product[], () => buildProducts(candidates, {
     limits,
     diagnostics,
     baseUrl: url,
     currency: fallbackCurrency,
     adapter: adapter?.id ?? null,
     pageUrls: [...pageUrls],
-  });
+  }));
   return {
     url,
     canonicalUrl,
     observedAt: options.observedAt ?? null,
     platform,
-    pageType: classifyPage(page, adapter, products, hasListing(jsonLd), pageUrls),
+    pageType: guard('page classification', 'unknown' as PageType, () => classifyPage(page, adapter, products, hasListing(jsonLd), pageUrls)),
     products,
     diagnostics: diagnostics.finish(),
   };
@@ -207,5 +225,6 @@ export function detectPlatform(input: PageInput, options: { registry?: PlatformR
   const url = pageUrlOf(input?.url);
   if (typeof input.html !== 'string') throw new ProductExtractError('invalid_input', 'html must be a string');
   if (input.html.length > limits.maxHtmlLength) throw new ProductExtractError('too_large', `html is longer than ${limits.maxHtmlLength} characters`);
-  return detectPlatformOn(new PageView(url, input.html), options.registry ?? defaultRegistry, null)?.match ?? null;
+  const page = new PageView(url, input.html, { maxDomDepth: limits.maxDomDepth, textCap: limits.maxTextLength, rawCap: limits.maxJsonLength });
+  return detectPlatformOn(page, options.registry ?? defaultRegistry, null)?.match ?? null;
 }

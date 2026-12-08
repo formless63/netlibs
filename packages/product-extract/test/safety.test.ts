@@ -158,7 +158,12 @@ describe('helpers', () => {
     expect(decimalFromPriceText('USD 19.99')).toBe('19.99');
     expect(decimalFromPriceText('19,99 €')).toBe('19.99');
     expect(decimalFromPriceText('1 299,50 kr')).toBe('1299.50');
-    expect(decimalFromPriceText('1,299')).toBe('1299');
+    expect(decimalFromPriceText('$1,299')).toBe('1299');
+    // No currency, no separator option: 1299 or 1.299 cannot be told apart.
+    expect(decimalFromPriceText('1,299')).toBeNull();
+    expect(decimalFromPriceText('1,299', { currency: 'USD' })).toBe('1299');
+    expect(decimalFromPriceText('KWD 12.345')).toBe('12.345');
+    expect(decimalFromPriceText('1.299', { currency: 'BHD' })).toBe('1.299');
     expect(decimalFromPriceText('1,299', { decimalSeparator: ',' })).toBe('1.299');
     expect(decimalFromPriceText('-4.00')).toBeNull();
     expect(decimalFromPriceText('Free')).toBeNull();
@@ -205,7 +210,7 @@ describe('helpers', () => {
   });
 
   it('detects a platform by host boundary, not substring', () => {
-    const html = '<script src="https://cdn.shopify.com.attacker.test/x.js"></script><script src="https://notshopify.com/x.js"></script>';
+    const html = '<script src="https://cdn.shopify.com.attacker.test/x.js"></script><script src="https://notshopify.test/x.js"></script>';
     expect(page(html).platform).toBeNull();
   });
 

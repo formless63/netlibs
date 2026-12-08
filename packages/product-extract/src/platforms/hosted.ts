@@ -43,7 +43,9 @@ export const squarespaceAdapter: PlatformAdapter = {
   classifyUrl(url) {
     const path = pathOf(url);
     if (/^\/[^/]+\/p\/[^/]+$/.test(path)) return 'product';
-    if (/^\/[^/]+\/category\/[^/]+$/.test(path)) return 'category';
+    if (/^\/[^/]+\/category\/[^/]+$/.test(path) || path === '/shop' || path === '/shop/category') return 'category';
+    // Squarespace 7.0 stores: products directly under the store page, `/shop/<slug>`.
+    if (/^\/shop\/[^/]+$/.test(path)) return 'product';
     if (path === '/cart') return 'cart';
     if (path.startsWith('/checkout') || path === '/commerce/checkout') return 'checkout';
     if (path.startsWith('/account')) return 'account';

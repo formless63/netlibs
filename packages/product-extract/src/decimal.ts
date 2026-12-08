@@ -34,15 +34,19 @@ export function decimalFromNumberText(value: string): string | null {
 }
 
 export interface PriceTextOptions {
-  /** How to read "1,234" or "1.234" when nothing else decides. Default '.'. */
+  /** The decimal separator, when the caller knows it. */
   decimalSeparator?: '.' | ',' | undefined;
+  /** The amount's currency, when known: its minor digits decide "1.234" (KWD) vs "1,234" (USD). */
+  currency?: string | null | undefined;
 }
 
 /**
  * Reads the first amount in display text: "$1,299.00", "1.299,00 €", "USD 19.99", "19,99".
  * Grouping is accepted only in groups of three. A lone separator followed by exactly three
- * digits is grouping unless `decimalSeparator` says otherwise. Negative amounts and text with
- * no digits ("Free", "Call for price") give null.
+ * digits ("1,299", "12.345") is a decimal point only for a three-digit currency (KWD, BHD …) or
+ * when `decimalSeparator` names it; it is grouping when the currency or a currency symbol shows
+ * at most two minor digits; with no currency at all it is ambiguous and gives null. Negative
+ * amounts and text with no digits ("Free", "Call for price") give null.
  */
 export function decimalFromPriceText(input: string, options: PriceTextOptions = {}): string | null {
   const textValue = input.replace(/[   ']/g, ' ').trim();
@@ -67,8 +71,13 @@ export function decimalFromPriceText(input: string, options: PriceTextOptions = 
     const parts = compact.split(sep);
     const tail = parts[parts.length - 1]!;
     if (parts.length > 2) decimalSep = sep === '.' ? ',' : '.'; // "1.234.567" is grouping
-    // "1,299" and "1.299" are grouping unless the caller says that separator is the decimal point.
-    else if (tail.length === 3) decimalSep = options.decimalSeparator === sep ? sep : null;
+    else if (tail.length === 3) {
+      const digits = currencyDigits(options.currency ?? currencyFromText(textValue)) ?? (TWO_DIGIT_SYMBOLS.test(textValue) ? 2 : null);
+      if (options.decimalSeparator !== undefined) decimalSep = options.decimalSeparator === sep ? sep : null;
+      else if (digits === 3) decimalSep = sep;
+      else if (digits !== null) decimalSep = null;
+      else return null; // "1,299" with no currency: 1299 or 1.299
+    }
     else decimalSep = sep;
   }
   const groupSep = decimalSep === '.' ? ',' : decimalSep === ',' ? '.' : null;
@@ -120,27 +129,64 @@ export const sameDecimal = (a: string, b: string): boolean => compareDecimals(a,
 
 export const isDecimal = (value: string): boolean => PLAIN.test(value) && value.length <= MAX_DIGITS + 1;
 
-/** ISO 4217 shape check; does not consult a currency list. */
+let known: Set<string> | null = null;
+const digitsCache = new Map<string, number | null>();
+
+/** ISO 4217 codes this runtime knows (`Intl.supportedValuesOf`, Node 22+ and Bun). */
+function knownCurrencies(): Set<string> {
+  known ??= new Set(Intl.supportedValuesOf('currency'));
+  return known;
+}
+
+/** An ISO 4217 code the runtime recognizes, upper-cased; null otherwise. */
 export function currencyCode(value: string | null | undefined): string | null {
   if (!value) return null;
   const code = value.trim().toUpperCase();
-  return /^[A-Z]{3}$/.test(code) ? code : null;
+  return /^[A-Z]{3}$/.test(code) && knownCurrencies().has(code) ? code : null;
 }
 
+/** Minor-unit digits of a currency (USD 2, JPY 0, KWD 3), or null when unknown. */
+export function currencyDigits(code: string | null | undefined): number | null {
+  const c = currencyCode(code);
+  if (c === null) return null;
+  if (!digitsCache.has(c)) {
+    let digits: number | null = null;
+    try {
+      digits = new Intl.NumberFormat('en', { style: 'currency', currency: c }).resolvedOptions().maximumFractionDigits ?? null;
+    } catch {
+      digits = null;
+    }
+    digitsCache.set(c, digits);
+  }
+  return digitsCache.get(c) ?? null;
+}
+
+const SYMBOLS: [string, string][] = [
+  ['€', 'EUR'],
+  ['£', 'GBP'],
+  ['₹', 'INR'],
+  ['₩', 'KRW'],
+  ['₺', 'TRY'],
+  ['₽', 'RUB'],
+  ['₪', 'ILS'],
+  ['₫', 'VND'],
+];
+/** Symbols of currencies with at most two minor digits, whichever currency they stand for. */
+const TWO_DIGIT_SYMBOLS = /[$€£¥₹₩₺₽₪₫¢]/;
+
 /**
- * Currency named by text: an ISO code, or a symbol that names one currency in practice.
- * "$", "¥" and "kr" name several currencies and give null.
+ * Currency named by display text: an ISO code written next to the amount ("USD 19.99",
+ * "19,99 EUR"), or a symbol that names one currency in practice. "$", "¥" and "kr" name several
+ * currencies and give null; so do three capital letters that are not next to a number or not a
+ * known code.
  */
 export function currencyFromText(value: string): string | null {
-  const code = /\b([A-Z]{3})\b/.exec(value)?.[1];
-  if (code && code !== 'TAX' && code !== 'VAT') return code;
-  if (value.includes('€')) return 'EUR';
-  if (value.includes('£')) return 'GBP';
-  if (value.includes('₹')) return 'INR';
-  if (value.includes('₩')) return 'KRW';
-  if (value.includes('₺')) return 'TRY';
-  if (value.includes('₽')) return 'RUB';
-  if (value.includes('₪')) return 'ILS';
-  if (value.includes('₫')) return 'VND';
+  const before = /(?:^|[^A-Za-z])([A-Z]{3})\s?(?=[\d.,])/.exec(value)?.[1];
+  const after = /[\d.,]\s?([A-Z]{3})(?![A-Za-z])/.exec(value)?.[1];
+  for (const code of [before, after]) {
+    const c = currencyCode(code);
+    if (c) return c;
+  }
+  for (const [symbol, code] of SYMBOLS) if (value.includes(symbol)) return code;
   return null;
 }

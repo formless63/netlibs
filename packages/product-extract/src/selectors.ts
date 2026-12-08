@@ -68,9 +68,13 @@ export function selectorCandidate(page: Page, rules: SelectorRules, ctx: Adapter
   };
   const priceText = one(rules.price);
   const regularText = one(rules.regularPrice);
-  const currency = ctx.currency(one(rules.currency)) ?? (priceText ? ctx.currency(priceText) : null);
-  const price = priceText === null ? null : ctx.amount(priceText);
-  const regular = regularText === null ? null : ctx.amount(regularText);
+  // A currency rule's text is stated by the page, so it goes to the merge as written (which
+  // refuses it, rather than falling back, if it is not a code). Otherwise the price text decides.
+  const statedCurrency = one(rules.currency);
+  const currency = statedCurrency ?? (priceText ? ctx.currency(priceText) : null);
+  const hint = ctx.currency(currency);
+  const price = priceText === null ? null : ctx.amount(priceText, hint);
+  const regular = regularText === null ? null : ctx.amount(regularText, ctx.currency(regularText) ?? hint);
   const availabilityText = one(rules.availability);
   const offer: CandidateOffer = {
     price: price === null ? null : { amount: price, currency },

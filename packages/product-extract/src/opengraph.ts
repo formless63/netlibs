@@ -18,16 +18,18 @@ export function openGraphCandidate(page: Page, ctx: AdapterContext): ProductCand
   const priceText = one('product:price:amount', 'og:price:amount');
   const isProduct = type === 'product' || type === 'og:product' || type === 'product.item' || priceText !== null;
   if (!isProduct) return null;
-  const currency = ctx.currency(one('product:price:currency', 'og:price:currency'));
-  const amount = (v: string | null): string | null => (v === null ? null : ctx.amount(v));
+  // Currency text as stated; the merge validates it.
+  const currency = one('product:price:currency', 'og:price:currency');
+  const hint = ctx.currency(currency);
+  const amount = (v: string | null): string | null => (v === null ? null : ctx.amount(v, hint));
   const price = amount(priceText);
   const sale = amount(one('product:sale_price:amount'));
   const original = amount(one('product:original_price:amount'));
   const offer: CandidateOffer = {
-    price: sale !== null ? { amount: sale, currency: ctx.currency(one('product:sale_price:currency')) ?? currency } : price === null ? null : { amount: price, currency },
+    price: sale !== null ? { amount: sale, currency: one('product:sale_price:currency') ?? currency } : price === null ? null : { amount: price, currency },
     regularPrice:
       original !== null
-        ? { amount: original, currency: ctx.currency(one('product:original_price:currency')) ?? currency }
+        ? { amount: original, currency: one('product:original_price:currency') ?? currency }
         : sale !== null && price !== null
           ? { amount: price, currency }
           : null,

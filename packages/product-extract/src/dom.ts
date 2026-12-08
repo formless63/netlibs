@@ -2,6 +2,8 @@ import { is, selectAll, selectOne } from 'css-select';
 import type { AnyNode, Document, Element } from 'domhandler';
 import { parseDocument } from 'htmlparser2';
 
+import { boundDepth } from './depth.ts';
+
 /**
  * A read-only view of one element. Text never includes `<script>`, `<style>` or `<template>`
  * content, and nothing in the page is ever executed.
@@ -9,9 +11,9 @@ import { parseDocument } from 'htmlparser2';
 export interface PageElement {
   readonly tag: string;
   attr(name: string): string | null;
-  /** Visible text with whitespace collapsed. */
+  /** Visible text with whitespace collapsed, cut at the page's text limit. */
   text(): string;
-  /** Raw text content of a `<script>` element (or any element), unmodified. */
+  /** Raw text content of a `<script>` element (or any element), unmodified, cut at the JSON length limit. */
   rawText(): string;
   all(selector: string): PageElement[];
   first(selector: string): PageElement | null;
@@ -36,16 +38,29 @@ export interface Page {
 
 const HIDDEN = new Set(['script', 'style', 'template', 'noscript']);
 
-function textOf(node: AnyNode, out: string[], skipHidden: boolean): void {
-  if (node.type === 'text') {
-    out.push((node as unknown as { data: string }).data);
-    return;
+const hasChildren = (node: AnyNode): node is Element | Document =>
+  node.type === 'tag' || node.type === 'script' || node.type === 'style' || node.type === 'root';
+
+/** Iterative text collection, stopping once `cap` characters are gathered. */
+function collectText(root: AnyNode, skipHidden: boolean, cap: number, separator: string): string {
+  const out: string[] = [];
+  let length = 0;
+  const stack: AnyNode[] = [root];
+  while (stack.length > 0 && length < cap) {
+    const node = stack.pop()!;
+    if (node.type === 'text') {
+      const data = (node as unknown as { data: string }).data;
+      out.push(data);
+      length += data.length + separator.length;
+      continue;
+    }
+    if (!hasChildren(node)) continue;
+    if (skipHidden && node !== root && 'name' in node && HIDDEN.has(node.name)) continue;
+    const children = node.children;
+    for (let k = children.length - 1; k >= 0; k--) stack.push(children[k]!);
   }
-  if (node.type === 'tag' || node.type === 'script' || node.type === 'style' || node.type === 'root') {
-    const el = node as Element;
-    if (skipHidden && el.name && HIDDEN.has(el.name)) return;
-    for (const child of el.children) textOf(child, out, skipHidden);
-  }
+  const joined = out.join(separator);
+  return joined.length > cap ? joined.slice(0, cap) : joined;
 }
 
 class ElementView implements PageElement {
@@ -63,14 +78,10 @@ class ElementView implements PageElement {
     return v === undefined ? null : v;
   }
   text(): string {
-    const out: string[] = [];
-    textOf(this.#el, out, true);
-    return out.join(' ').replace(/\s+/g, ' ').trim();
+    return collectText(this.#el, true, this.#page.textCap, ' ').replace(/\s+/g, ' ').trim();
   }
   rawText(): string {
-    const out: string[] = [];
-    textOf(this.#el, out, false);
-    return out.join('');
+    return collectText(this.#el, false, this.#page.rawCap, '');
   }
   all(selector: string): PageElement[] {
     return this.#page.select(selector, this.#el);
@@ -102,15 +113,39 @@ class ElementView implements PageElement {
 export const sameElement = (a: PageElement | null, b: PageElement | null): boolean =>
   a !== null && b !== null && ElementView.same(a, b);
 
+/** One microdata item: its element, whether it is itself a property, and its own properties. */
+export interface ItemScope {
+  element: PageElement;
+  isProperty: boolean;
+  props: { names: string[]; element: PageElement; scope: number | null }[];
+}
+
+export interface PageLimits {
+  /** Deepest element nesting kept. */
+  maxDomDepth: number;
+  /** Longest text returned by `text()`. */
+  textCap: number;
+  /** Longest text returned by `rawText()`. */
+  rawCap: number;
+}
+
 export class PageView implements Page {
   readonly url: string;
   readonly html: string;
+  readonly textCap: number;
+  readonly rawCap: number;
+  /** Start tags removed by the depth bound. */
+  readonly droppedTags: number;
   readonly #doc: Document;
   readonly #cache = new Map<string, PageElement[]>();
-  constructor(url: string, html: string) {
+  constructor(url: string, html: string, limits: PageLimits) {
     this.url = url;
     this.html = html;
-    this.#doc = parseDocument(html, { decodeEntities: true, lowerCaseTags: true, lowerCaseAttributeNames: true });
+    this.textCap = limits.textCap;
+    this.rawCap = limits.rawCap;
+    const bounded = boundDepth(html, limits.maxDomDepth);
+    this.droppedTags = bounded.dropped;
+    this.#doc = parseDocument(bounded.html, { decodeEntities: true, lowerCaseTags: true, lowerCaseAttributeNames: true });
   }
   select(selector: string, root: AnyNode): PageElement[] {
     try {
@@ -168,5 +203,38 @@ export class PageView implements Page {
     };
     walk(this.#doc, 0);
     return out;
+  }
+  /**
+   * Every `itemscope` and the `itemprop` elements it owns, found in one walk of the document.
+   * Stops after `maxScopes` scopes and `maxProps` properties.
+   */
+  itemScopes(maxScopes: number, maxProps: number): ItemScope[] {
+    const scopes: ItemScope[] = [];
+    let props = 0;
+    const stack: [AnyNode, number | null][] = [[this.#doc, null]];
+    while (stack.length > 0) {
+      const [node, owner] = stack.pop()!;
+      if (!hasChildren(node)) continue;
+      let inner = owner;
+      if (node.type !== 'root') {
+        const el = node as Element;
+        const itemprop = el.attribs['itemprop'];
+        const isScope = el.attribs['itemscope'] !== undefined;
+        let own: number | null = null;
+        if (isScope && scopes.length < maxScopes) {
+          own = scopes.length;
+          scopes.push({ element: new ElementView(el, this), isProperty: itemprop !== undefined && owner !== null, props: [] });
+          inner = own;
+        }
+        if (itemprop !== undefined && owner !== null && props < maxProps) {
+          props++;
+          const names = itemprop.trim().split(/\s+/).filter(Boolean);
+          scopes[owner]!.props.push({ names, element: new ElementView(el, this), scope: own });
+        }
+      }
+      const children = node.children;
+      for (let k = children.length - 1; k >= 0; k--) stack.push([children[k]!, inner]);
+    }
+    return scopes;
   }
 }

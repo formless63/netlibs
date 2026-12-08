@@ -12,7 +12,7 @@ import type {
   ProductCandidate,
 } from './candidate.ts';
 import type { Diagnostics } from './context.ts';
-import { compareDecimals, currencyCode, isDecimal, sameDecimal } from './decimal.ts';
+import { compareDecimals, currencyCode, currencyFromText, isDecimal, sameDecimal } from './decimal.ts';
 import type { Limits } from './limits.ts';
 import type {
   Attribute,
@@ -108,6 +108,8 @@ function equivalent(field: string, a: Value, b: Value): boolean {
     const x = a.toLowerCase();
     const y = b.toLowerCase();
     if (x === y) return true;
+    // A GTIN written with or without leading zeros is the same number.
+    if (field === 'gtin' || field.endsWith('.gtin')) return gtin14(x) === gtin14(y);
     // Open Graph and meta descriptions are often cut short versions of the same text.
     if (field === 'description') return x.startsWith(y) || y.startsWith(x);
     // "unknown" from one source does not contradict a stated availability.
@@ -144,12 +146,12 @@ class Builder {
       this.#o.diagnostics.add('invalid_amount', 'amount is not an exact non-negative decimal', locator);
       return null;
     }
-    let currency: string | null = null;
-    if (v.currency) {
-      currency = currencyCode(v.currency);
-      if (currency === null) this.#o.diagnostics.add('invalid_currency', 'currency is not an ISO 4217 code', locator);
-    }
-    return { amount, currency: currency ?? this.#o.currency };
+    // The fallback applies only when the source stated no currency; a stated one that is not a
+    // known code gives null, never the fallback.
+    if (!v.currency || v.currency.trim() === '') return { amount, currency: this.#o.currency };
+    const currency = currencyCode(v.currency) ?? currencySymbol(v.currency);
+    if (currency === null) this.#o.diagnostics.add('invalid_currency', 'currency is not a known ISO 4217 code', locator);
+    return { amount, currency };
   }
 
   measurement(v: { value: string; unit?: string | null | undefined } | null | undefined): Measurement | null {
@@ -327,6 +329,11 @@ class Builder {
     if (url) set('url', url);
     this.identifiers(c.identifiers, set, platform, ref);
     this.measurements(c.measurements, set);
+    for (const f of (c.facts ?? []).slice(0, 20)) {
+      const name = this.text(f?.field ?? null, 60);
+      const value = this.text(f?.value ?? null, 200);
+      if (name && value) record(facts, this.#o.limits.maxFacts, { ...ref, field: `source.${name}`, value });
+    }
     const variantsIn = c.variants ?? [];
     if (variantsIn.length > this.#o.limits.maxVariants) this.#o.diagnostics.add('limit_reached', `kept ${this.#o.limits.maxVariants} of ${variantsIn.length} variants`, c.locator);
     const optionAxes: OptionAxis[] = [];
@@ -396,6 +403,9 @@ function mergePlatform(into: Map<string, Slot>, from: Map<string, Slot>, prefix:
   for (const [k, v] of a) into.set(k.slice('platform.'.length), v);
 }
 
+/** "€" or "£" alone names one currency; anything longer must be a code. */
+const currencySymbol = (value: string): string | null => (value.trim().length === 1 ? currencyFromText(value.trim()) : null);
+
 const currencyOf = (o: DraftOffer): string | null => {
   const m = (o.slots.get('price') ?? o.slots.get('lowPrice'))?.value as Money | undefined;
   return m?.currency ?? null;
@@ -450,14 +460,28 @@ const slotText = (slots: Slots, field: string): string | null => {
   return typeof v === 'string' ? v : null;
 };
 
-function variantIdentity(v: DraftVariant): Set<string> {
+/** A GTIN as 14 digits, so "012345678905" (UPC) and "0012345678905" (EAN) are one product. */
+const gtin14 = (value: string): string => (/^\d{8,14}$/.test(value) ? value.padStart(14, '0') : value);
+
+/**
+ * A URL identifies a product only when it is not the page's own address: listings and product
+ * pages often give every item the page URL (or "#", which resolves to it).
+ */
+const identityUrl = (slots: Slots, pageUrls: ReadonlySet<string>): string | null => {
+  const url = slotText(slots, 'url');
+  return url && !pageUrls.has(url) ? url : null;
+};
+
+function variantIdentity(v: DraftVariant, pageUrls: ReadonlySet<string>): Set<string> {
   const ids = new Set<string>();
   for (const [k, s] of v.platform) ids.add(`p:${k}:${String(s.value)}`);
   if (v.id) ids.add(`id:${v.id}`);
-  for (const f of ['sku', 'gtin', 'url'] as const) {
-    const t = slotText(v.slots, f);
-    if (t) ids.add(`${f}:${f === 'sku' ? t.toLowerCase() : t}`);
-  }
+  const sku = slotText(v.slots, 'sku');
+  if (sku) ids.add(`sku:${sku.toLowerCase()}`);
+  const gtin = slotText(v.slots, 'gtin');
+  if (gtin) ids.add(`gtin:${gtin14(gtin)}`);
+  const url = identityUrl(v.slots, pageUrls);
+  if (url) ids.add(`url:${url}`);
   if (v.options.length) ids.add(`opt:${v.options.map((o) => `${o.name.toLowerCase()}=${o.value.toLowerCase()}`).sort().join('|')}`);
   return ids;
 }
@@ -465,12 +489,13 @@ function variantIdentity(v: DraftVariant): Set<string> {
 const intersects = (a: Set<string>, b: Set<string>): boolean => [...a].some((x) => b.has(x));
 
 function mergeVariants(into: DraftVariant[], from: DraftVariant[], conflicts: Conflict[], o: MergeOptions, locator: string): void {
+  const pageUrls = new Set(o.pageUrls);
   for (const v of from) {
-    const ids = variantIdentity(v);
-    const matches = into.filter((w) => intersects(variantIdentity(w), ids));
+    const ids = variantIdentity(v, pageUrls);
+    const matches = into.filter((w) => intersects(variantIdentity(w, pageUrls), ids));
     if (matches.length === 1) {
       const w = matches[0]!;
-      const prefix = `variant[${slotText(w.slots, 'sku') ?? w.id ?? '?'}].`;
+      const prefix = `variant[${variantLabel(w, v, into.indexOf(w))}].`;
       mergeSlots(w.slots, v.slots, prefix, conflicts);
       mergePlatform(w.platform, v.platform, prefix, conflicts);
       if (w.options.length === 0) w.options = v.options;
@@ -506,16 +531,16 @@ function mergeProducts(into: DraftProduct, from: DraftProduct, o: MergeOptions):
   if (from.scope === 'item') into.scope = 'item';
 }
 
-/** Identity keys that are safe to merge on: ids, SKUs, GTINs and URLs. */
-function strongIdentity(p: DraftProduct): Set<string> {
+/** Identity keys that are safe to merge on: ids, SKUs, GTINs and URLs other than the page's own. */
+function strongIdentity(p: DraftProduct, pageUrls: ReadonlySet<string>): Set<string> {
   const ids = new Set<string>();
   if (p.id) ids.add(`id:${p.id}`);
   for (const [k, s] of p.platform) if (k !== 'productGroupId') ids.add(`p:${k}:${String(s.value)}`);
   const sku = slotText(p.slots, 'sku');
   if (sku) ids.add(`sku:${sku.toLowerCase()}`);
   const gtin = slotText(p.slots, 'gtin');
-  if (gtin) ids.add(`gtin:${gtin.replace(/^0+/, '')}`);
-  const url = slotText(p.slots, 'url');
+  if (gtin) ids.add(`gtin:${gtin14(gtin)}`);
+  const url = identityUrl(p.slots, pageUrls);
   if (url) ids.add(`url:${url}`);
   return ids;
 }
@@ -525,7 +550,7 @@ function contradicts(a: DraftProduct, b: DraftProduct): boolean {
   for (const f of ['sku', 'gtin'] as const) {
     const x = slotText(a.slots, f);
     const y = slotText(b.slots, f);
-    if (x && y && x.toLowerCase() !== y.toLowerCase()) return true;
+    if (x && y && (f === 'gtin' ? gtin14(x) !== gtin14(y) : x.toLowerCase() !== y.toLowerCase())) return true;
   }
   return false;
 }
@@ -546,6 +571,21 @@ function keyFor(p: DraftProduct): string {
   const url = slotText(p.slots, 'url');
   if (url) return `url:${url}`;
   return 'product';
+}
+
+/** How a variant is named in conflict fields: an SKU, id or options either source states, else its position. */
+function variantLabel(w: DraftVariant, v: DraftVariant, index: number): string {
+  for (const x of [w, v]) {
+    const sku = slotText(x.slots, 'sku');
+    if (sku) return sku;
+  }
+  for (const x of [w, v]) {
+    if (x.id) return x.id;
+    const platform = [...x.platform].sort(([a], [b]) => (a < b ? -1 : 1))[0];
+    if (platform) return String(platform[1].value);
+  }
+  for (const x of [w, v]) if (x.options.length) return x.options.map((o) => `${o.name}=${o.value}`).join('|');
+  return `#${index + 1}`;
 }
 
 function variantKey(v: DraftVariant, index: number): string {
@@ -666,21 +706,21 @@ export function buildProducts(candidates: ProductCandidate[], options: MergeOpti
   }
 
   const merged: DraftProduct[] = [];
+  const pageUrls = new Set(options.pageUrls);
   for (const d of items) {
-    const ids = strongIdentity(d);
-    const match = merged.find((m) => !contradicts(m, d) && intersects(strongIdentity(m), ids));
+    const ids = strongIdentity(d, pageUrls);
+    const match = merged.find((m) => !contradicts(m, d) && intersects(strongIdentity(m, pageUrls), ids));
     if (match) mergeProducts(match, d, options);
     else merged.push(d);
   }
 
-  const pageUrls = new Set(options.pageUrls);
   const pageProducts: DraftProduct[] = [];
   for (const d of pages) {
     const pool = merged.length ? merged : pageProducts;
     const candidatesFor = pool.filter((m) => !contradicts(m, d));
-    const ids = strongIdentity(d);
+    const ids = strongIdentity(d, pageUrls);
     let target: DraftProduct | undefined;
-    const byId = candidatesFor.filter((m) => intersects(strongIdentity(m), ids));
+    const byId = candidatesFor.filter((m) => intersects(strongIdentity(m, pageUrls), ids));
     if (byId.length === 1) target = byId[0];
     else if (byId.length === 0) {
       const title = normTitle(d);

@@ -58,7 +58,7 @@ describe('Shopify catalog JSON', () => {
 
   it('reads the Ajax .js shape in cents, including currencies without subunits', () => {
     const js = { id: 9, title: 'Tea Bowl', handle: 'tea-bowl', options: ['Title'], variants: [{ id: 91, title: 'Default Title', price: 100000, available: true }] };
-    const r = extractCatalog({ format: 'shopify-product-js', data: js, url: 'https://bowls.example.jp/products/tea-bowl.js' }, { currency: 'JPY' });
+    const r = extractCatalog({ format: 'shopify-product-js', data: js, url: 'https://bowls.example.test/products/tea-bowl.js' }, { currency: 'JPY' });
     expect(r.products[0]!.variants[0]!.offers[0]!.price).toEqual({ amount: '1000.00', currency: 'JPY' });
   });
 
@@ -74,20 +74,20 @@ describe('WooCommerce Store API', () => {
       id: 34,
       name: 'Pennant',
       slug: 'pennant',
-      permalink: 'https://goods.example.org/product/pennant/',
+      permalink: 'https://goods.example.net/product/pennant/',
       sku: 'PEN-1',
       description: '<p>A pennant.</p>',
       prices: { price: '1105', regular_price: '1300', sale_price: '1105', price_range: null, currency_code: 'GBP', currency_minor_unit: 2 },
       is_in_stock: true,
       low_stock_remaining: 2,
-      images: [{ id: 1, src: 'https://goods.example.org/wp-content/uploads/pennant.jpg', alt: '' }],
+      images: [{ id: 1, src: 'https://goods.example.net/wp-content/uploads/pennant.jpg', alt: '' }],
       categories: [{ id: 5, name: 'Decor', slug: 'decor' }],
     },
-    { id: 35, name: 'Yen Fan', permalink: 'https://goods.example.org/product/fan/', prices: { price: '1025', regular_price: '1025', currency_code: 'JPY', currency_minor_unit: 0 }, is_in_stock: false, low_stock_remaining: null },
+    { id: 35, name: 'Yen Fan', permalink: 'https://goods.example.net/product/fan/', prices: { price: '1025', regular_price: '1025', currency_code: 'JPY', currency_minor_unit: 0 }, is_in_stock: false, low_stock_remaining: null },
   ]);
 
   it('converts minor units with the stated digits and keeps low-stock counts', () => {
-    const r = extractCatalog({ format: 'woocommerce-store-api', data: payload, url: 'https://goods.example.org/wp-json/wc/store/v1/products' });
+    const r = extractCatalog({ format: 'woocommerce-store-api', data: payload, url: 'https://goods.example.net/wp-json/wc/store/v1/products' });
     const [pennant, fan] = r.products;
     expect(pennant!.offers[0]).toMatchObject({ price: { amount: '11.05', currency: 'GBP' }, regularPrice: { amount: '13.00', currency: 'GBP' }, onSale: true, stockQuantity: 2, availability: 'in_stock' });
     expect(pennant!.images[0]!.alt).toBeNull();

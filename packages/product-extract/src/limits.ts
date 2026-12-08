@@ -4,6 +4,11 @@ import { ProductExtractError } from './errors.ts';
 export interface Limits {
   /** Longest HTML accepted, in UTF-16 code units. Longer input is refused. Default 5,000,000. */
   maxHtmlLength: number;
+  /**
+   * Deepest element nesting kept. Start tags nested deeper are removed before parsing (their text
+   * stays) and a diagnostic says how many. Default 512.
+   */
+  maxDomDepth: number;
   /** Longest single JSON text (a JSON-LD block, an embedded blob, a catalog payload). Default 2,000,000. */
   maxJsonLength: number;
   /** Deepest JSON nesting read. Default 64. */
@@ -34,6 +39,7 @@ export interface Limits {
 
 export const defaultLimits: Readonly<Limits> = Object.freeze({
   maxHtmlLength: 5_000_000,
+  maxDomDepth: 512,
   maxJsonLength: 2_000_000,
   maxJsonDepth: 64,
   maxJsonNodes: 200_000,

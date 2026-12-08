@@ -92,6 +92,23 @@ function variations(page: Page, form: PageElement, ctx: AdapterContext, currency
   });
 }
 
+/**
+ * The brand in `.product_meta`: core Brands (9.6+) and the Brands extension print
+ * "Brand: <a>Name</a>" in a `.posted_in` span; some themes use a `.brand` element. Category and
+ * tag spans share the `.posted_in` class, so only a span labelled "Brand" counts.
+ */
+function brandOf(page: Page): string | null {
+  for (const el of page.all('.product_meta .brand, .product_meta .posted_in').slice(0, 10)) {
+    const t = el.text();
+    const labelled = /^brands?\s*:/i.test(t);
+    if (!labelled && !el.is('.brand')) continue;
+    const links = el.all('a').map((a) => a.text()).filter(Boolean);
+    const name = links.length === 1 ? links[0]! : links.length === 0 ? t.replace(/^brands?\s*:\s*/i, '').trim() : null;
+    if (name) return name;
+  }
+  return null;
+}
+
 export const wooCommerceAdapter: PlatformAdapter = {
   id: 'woocommerce',
   name: 'WooCommerce',
@@ -171,6 +188,7 @@ export const wooCommerceAdapter: PlatformAdapter = {
         title: summary?.first('.product_title')?.text() ?? page.first('h1.product_title')?.text() ?? null,
         description,
         category: breadcrumb(page, 'nav.woocommerce-breadcrumb a'),
+        brand: brandOf(page),
         identifiers: { sku: page.first('.product_meta .sku')?.text() ?? null, platform: productId ? { wooProductId: productId } : null },
         images,
         optionAxes: axes.filter((a) => a.values.length > 0),

@@ -12,7 +12,7 @@ import type {
 } from './candidate.ts';
 import { asList, field, isObject, JsonNumber, text, type JsonObject, type JsonValue } from './json.ts';
 import type { ExtractionMethod, Money, OptionAxis, OptionValue } from './types.ts';
-import { compareDecimals } from './decimal.ts';
+import { compareDecimals, sameDecimal } from './decimal.ts';
 import { stripTags } from './values.ts';
 
 const PRODUCT_TYPES = new Set(['product', 'productgroup', 'individualproduct', 'productmodel', 'someproducts', 'vehicle', 'car', 'motorcycle']);
@@ -31,6 +31,13 @@ export const isProductNode = (node: JsonObject): boolean => typesOf(node).some((
 export const isGroupNode = (node: JsonObject): boolean => typesOf(node).includes('productgroup');
 
 /** The local name at the end of a schema.org URL value ("https://schema.org/size" → "size"). */
+interface Spec {
+  money: Money;
+  type: string;
+  vat: boolean | null;
+  perUnit: boolean;
+}
+
 const tail = (value: string): string => value.replace(/^https?:\/\/schema\.org\//i, '').replace(/^schema:/i, '');
 
 /** Resolves `{ "@id": … }` references against nodes defined elsewhere on the page. */
@@ -57,18 +64,28 @@ function boolOf(value: JsonValue | undefined): boolean | null {
   return null;
 }
 
-function measurement(value: JsonValue | undefined, ctx: AdapterContext, deref: Deref): CandidateMeasurement | null {
-  const v = deref(value);
+/** "1,500" (grouping) → "1500"; "1,5" (decimal comma) → "1.5"; "2.25" stays; anything else null. */
+function quantityNumber(raw: string): string | null {
+  if (/^\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(raw)) return raw.replace(/,/g, '');
+  if (/^\d+,\d{1,2}$/.test(raw)) return raw.replace(',', '.');
+  if (/^\d+(?:\.\d+)?$/.test(raw)) return raw;
+  return null;
+}
+
+function measurement(input: JsonValue | undefined, ctx: AdapterContext, deref: Deref): CandidateMeasurement | null {
+  const v = deref(input);
   if (isObject(v)) {
-    const amount = ctx.amount(field(v, 'value'));
+    const raw = field(v, 'value');
+    const amount = raw instanceof JsonNumber ? ctx.amount(raw) : quantityNumber(text(raw)?.trim() ?? '');
     if (amount === null) return null;
     return { value: amount, unit: text(field(v, 'unitCode')) ?? text(field(v, 'unitText')) };
   }
   const t = text(v);
   if (t === null) return null;
-  const m = /^\s*(\d+(?:[.,]\d+)?)\s*([A-Za-z"']{1,10})?\s*$/.exec(t);
+  const m = /^\s*(\d[\d.,]*)\s*([A-Za-z"']{1,10})?\s*$/.exec(t);
   if (!m) return null;
-  return { value: m[1]!.replace(',', '.'), unit: m[2] ?? null };
+  const value = quantityNumber(m[1]!);
+  return value === null ? null : { value, unit: m[2] ?? null };
 }
 
 function measurementsOf(node: JsonObject, ctx: AdapterContext, deref: Deref): CandidateMeasurements {
@@ -142,44 +159,56 @@ function offersOf(value: JsonValue | undefined, ctx: AdapterContext, deref: Dere
     if (!isObject(o)) continue;
     const types = typesOf(o);
     if (types.length > 0 && !types.some((t) => OFFER_TYPES.has(t))) continue;
-    const currency = ctx.currency(text(field(o, 'priceCurrency')));
+    // Amounts keep the currency text their own source stated; validation happens once, later.
+    const rawCurrency = text(field(o, 'priceCurrency'));
+    const hint = ctx.currency(rawCurrency);
     const offer: CandidateOffer = {};
-    let price = ctx.amount(field(o, 'price'));
-    let taxIncluded: boolean | null = null;
-    let regular: Money | null = null;
-    let sale = false;
+    const stated = ctx.amount(field(o, 'price'), hint);
+    let price: Money | null = stated === null ? null : { amount: stated, currency: rawCurrency };
+    const specs: Spec[] = [];
     for (const specRaw of asList(deref(field(o, 'priceSpecification')))) {
       const spec = deref(specRaw);
       if (!isObject(spec)) continue;
-      const specs = typesOf(spec).includes('compoundpricespecification')
+      const parts = typesOf(spec).includes('compoundpricespecification')
         ? asList(deref(field(spec, 'priceComponent'))).map(deref).filter(isObject)
         : [spec];
-      for (const s of specs) {
-        const amount = ctx.amount(field(s, 'price'));
+      for (const s of parts.slice(0, 20)) {
+        const specCurrency = text(field(s, 'priceCurrency')) ?? rawCurrency;
+        const amount = ctx.amount(field(s, 'price'), ctx.currency(specCurrency) ?? hint);
         if (amount === null) continue;
-        const specCurrency = ctx.currency(text(field(s, 'priceCurrency'))) ?? currency;
-        const priceType = tail(text(field(s, 'priceType')) ?? '').toLowerCase();
-        const vat = boolOf(field(s, 'valueAddedTaxIncluded'));
-        if (REGULAR_PRICE_TYPES.has(priceType)) {
-          regular ??= { amount, currency: specCurrency };
-          continue;
-        }
-        if (priceType === 'saleprice') sale = true;
-        if (priceType === '' || priceType === 'saleprice') {
-          if (price === null || priceType === 'saleprice') price = amount;
-          if (vat !== null) taxIncluded = vat;
-          if (vat === true) offer.priceIncludingTax = { amount, currency: specCurrency };
-          if (vat === false) offer.priceExcludingTax = { amount, currency: specCurrency };
-        }
+        specs.push({
+          money: { amount, currency: specCurrency },
+          type: tail(text(field(s, 'priceType')) ?? '').toLowerCase(),
+          vat: boolOf(field(s, 'valueAddedTaxIncluded')),
+          // A price per kilogram or per 100 ml is not the item's price.
+          perUnit: field(s, 'referenceQuantity') !== undefined,
+        });
       }
     }
-    offer.price = money(price, currency);
+    const regular = specs.find((sp) => REGULAR_PRICE_TYPES.has(sp.type))?.money ?? null;
+    const sale = specs.find((sp) => sp.type === 'saleprice' && !sp.perUnit) ?? null;
+    const plain = specs.filter((sp) => sp.type === '' && !sp.perUnit);
+    price ??= sale?.money ?? plain[0]?.money ?? null;
+    const same = (a: Money, b: Money): boolean => {
+      const x = ctx.currency(a.currency);
+      const y = ctx.currency(b.currency);
+      return sameDecimal(a.amount, b.amount) && (x === null || y === null || x === y);
+    };
+    offer.price = price;
     offer.regularPrice = regular;
-    offer.taxIncluded = taxIncluded;
-    if (sale) offer.onSale = true;
-    else if (price !== null && regular !== null) offer.onSale = compareDecimals(regular.amount, price) > 0;
-    offer.lowPrice = money(ctx.amount(field(o, 'lowPrice', 'minPrice')), currency);
-    offer.highPrice = money(ctx.amount(field(o, 'highPrice', 'maxPrice')), currency);
+    if (sale && price && same(sale.money, price)) offer.onSale = true;
+    else if (price && regular && ctx.currency(price.currency) === ctx.currency(regular.currency)) offer.onSale = compareDecimals(regular.amount, price.amount) > 0;
+    for (const sp of [...(sale ? [sale] : []), ...plain]) {
+      if (sp.vat === null) continue;
+      // `taxIncluded` describes `price`, so only a specification of that same amount can set it.
+      if (price && same(sp.money, price) && offer.taxIncluded == null) offer.taxIncluded = sp.vat;
+      if (sp.vat) offer.priceIncludingTax ??= sp.money;
+      else offer.priceExcludingTax ??= sp.money;
+    }
+    const low = ctx.amount(field(o, 'lowPrice', 'minPrice'), hint);
+    const high = ctx.amount(field(o, 'highPrice', 'maxPrice'), hint);
+    offer.lowPrice = low === null ? null : { amount: low, currency: rawCurrency };
+    offer.highPrice = high === null ? null : { amount: high, currency: rawCurrency };
     const availability = text(field(o, 'availability'));
     offer.availabilityText = availability;
     offer.availability = ctx.availability(availability);

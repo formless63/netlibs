@@ -103,6 +103,11 @@ export interface ProductCandidate {
   measurements?: Opt<CandidateMeasurements>;
   variants?: Opt<CandidateVariant[]>;
   offers?: Opt<CandidateOffer[]>;
+  /**
+   * Other facts the source states that have no field of their own, such as a platform's
+   * `published_at`. Kept in `Product.facts` for provenance; never merged or compared.
+   */
+  facts?: Opt<{ field: string; value: string }[]>;
 }
 
 /** Helpers and limits handed to adapters. None of them performs I/O. */
@@ -112,11 +117,18 @@ export interface AdapterContext {
   parseJson(text: string, locator: string): JsonValue | null;
   /** Finds `marker` in script text and parses the balanced object or array after it. */
   parseJsonAfter(text: string, marker: string | RegExp, locator: string): JsonValue | null;
-  /** An exact amount from a JSON number, a numeric string or display text such as "$1,299.00". */
-  amount(value: JsonValue | undefined): string | null;
+  /**
+   * An exact amount from a JSON number, a numeric string or display text such as "$1,299.00".
+   * `currency` (when known) decides display text like "1.234": three decimals for KWD, grouping
+   * for USD. Display text whose separator stays ambiguous gives null.
+   */
+  amount(value: JsonValue | undefined, currency?: string | null): string | null;
   /** An exact amount from integer minor units, e.g. ("1250", 2) → "12.50". */
   minorUnits(value: JsonValue | undefined, digits: number): string | null;
-  /** An ISO 4217 code from a code or an unambiguous symbol in text; null otherwise. */
+  /**
+   * A known ISO 4217 code from a code or an unambiguous symbol in text; null otherwise. Leave
+   * currency text unvalidated in candidates: the merge validates it and reports what it refuses.
+   */
   currency(value: string | null | undefined): string | null;
   availability(value: string | null | undefined): Availability;
   /** A stock count stated in text ("12 in stock", "7"); null otherwise. */

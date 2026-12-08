@@ -27,8 +27,15 @@ export interface JsonLimits {
   maxNodes: number;
 }
 
+export interface JsonNotes {
+  /** Strings dropped (read as null) because they held an escape JSON does not define. */
+  invalidEscapes: number;
+  /** Strings in which unpaired UTF-16 surrogates were replaced with U+FFFD. */
+  loneSurrogates: number;
+}
+
 export type JsonResult =
-  | { ok: true; value: JsonValue; repaired: boolean }
+  | { ok: true; value: JsonValue; repaired: boolean; notes: JsonNotes }
   | { ok: false; reason: 'too_large' | 'too_deep' | 'too_many_nodes' | 'syntax' };
 
 class Stop extends Error {
@@ -39,6 +46,8 @@ class Stop extends Error {
   }
 }
 
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+const LONE_SURROGATE_ALL = new RegExp(LONE_SURROGATE.source, 'g');
 const NUMBER = /-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/y;
 
 /** Strips the wrappers pages put around JSON in script tags. */
@@ -58,6 +67,7 @@ export function parseJson(input: string, limits: JsonLimits, lenient = true): Js
   let i = 0;
   let nodes = 0;
   let repaired = changed;
+  const notes: JsonNotes = { invalidEscapes: 0, loneSurrogates: 0 };
 
   const fail = (): never => {
     throw new Stop('syntax');
@@ -73,16 +83,26 @@ export function parseJson(input: string, limits: JsonLimits, lenient = true): Js
     if (++nodes > limits.maxNodes) throw new Stop('too_many_nodes');
   };
 
-  const string = (): string => {
+  /** A string value; null when it held an escape JSON does not define (lenient mode). */
+  const string = (): string | null => {
     // Opening quote already checked.
     i++;
     let out = '';
     let start = i;
+    let invalid = false;
     while (i < text.length) {
       const c = text.charCodeAt(i);
       if (c === 34) {
         out += text.slice(start, i);
         i++;
+        if (invalid) {
+          notes.invalidEscapes++;
+          return null;
+        }
+        if (LONE_SURROGATE.test(out)) {
+          notes.loneSurrogates++;
+          out = out.replace(LONE_SURROGATE_ALL, '\uFFFD');
+        }
         return out;
       }
       if (c === 92) {
@@ -107,9 +127,8 @@ export function parseJson(input: string, limits: JsonLimits, lenient = true): Js
           }
           default:
             if (!lenient || e === undefined) fail();
-            // Pages write "\'" and similar; keep the character.
-            out += e;
-            repaired = true;
+            // "\x41", "\'": not JSON. The string's meaning is unknown, so it is dropped.
+            invalid = true;
         }
         start = i;
         continue;
@@ -150,7 +169,8 @@ export function parseJson(input: string, limits: JsonLimits, lenient = true): Js
         space();
         if (text[i] !== ':') fail();
         i++;
-        obj[key] = value(depth + 1);
+        const v = value(depth + 1);
+        if (key !== null) obj[key] = v;
         space();
         if (text[i] === ',') {
           i++;
@@ -217,7 +237,7 @@ export function parseJson(input: string, limits: JsonLimits, lenient = true): Js
     const result = value(0);
     space();
     if (i !== text.length) fail();
-    return { ok: true, value: result, repaired };
+    return { ok: true, value: result, repaired, notes };
   } catch (error) {
     if (error instanceof Stop) return { ok: false, reason: error.reason };
     throw error;
@@ -231,12 +251,19 @@ export function parseJson(input: string, limits: JsonLimits, lenient = true): Js
  */
 export function fromJs(input: unknown, limits: JsonLimits): JsonResult {
   let nodes = 0;
+  const notes: JsonNotes = { invalidEscapes: 0, loneSurrogates: 0 };
+  const wellFormed = (t: string): string => {
+    if (!LONE_SURROGATE.test(t)) return t;
+    notes.loneSurrogates++;
+    return t.replace(LONE_SURROGATE_ALL, '\uFFFD');
+  };
   const seen = new Set<object>();
   const walk = (v: unknown, depth: number): JsonValue => {
     if (depth > limits.maxDepth) throw new Stop('too_deep');
     if (++nodes > limits.maxNodes) throw new Stop('too_many_nodes');
     if (v === null || v === undefined) return null;
-    if (typeof v === 'boolean' || typeof v === 'string') return v;
+    if (typeof v === 'boolean') return v;
+    if (typeof v === 'string') return wellFormed(v);
     if (typeof v === 'number') return Number.isFinite(v) ? new JsonNumber(String(v)) : null;
     if (typeof v === 'bigint') return new JsonNumber(v.toString());
     if (v instanceof JsonNumber) return v;
@@ -249,12 +276,13 @@ export function fromJs(input: unknown, limits: JsonLimits): JsonResult {
       return out;
     }
     const out = Object.create(null) as JsonObject;
-    for (const key of Object.keys(v)) out[key] = walk((v as Record<string, unknown>)[key], depth + 1);
+    for (const key of Object.keys(v)) out[wellFormed(key)] = walk((v as Record<string, unknown>)[key], depth + 1);
     seen.delete(v);
     return out;
   };
   try {
-    return { ok: true, value: walk(input, 0), repaired: false };
+    const value = walk(input, 0);
+    return { ok: true, value, repaired: false, notes };
   } catch (error) {
     if (error instanceof Stop) return { ok: false, reason: error.reason };
     throw error;

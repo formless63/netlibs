@@ -44,7 +44,7 @@ function wooProduct(p: JsonObject, ctx: AdapterContext, i: number): ProductCandi
   const pr = isObject(prices) ? prices : (Object.create(null) as JsonObject);
   const digitsText = text(field(pr, 'currency_minor_unit'));
   const digits = digitsText !== null && /^\d$/.test(digitsText) ? Number(digitsText) : null;
-  const currency = ctx.currency(text(field(pr, 'currency_code')));
+  const currency = text(field(pr, 'currency_code'));
   const money = (v: JsonValue | undefined) => {
     if (digits === null) return null;
     const amount = ctx.minorUnits(v, digits);
@@ -117,7 +117,9 @@ export function extractCatalog(input: CatalogInput, options: CatalogOptions = {}
   const parsed = typeof input.data === 'string' ? parseJson(input.data, jsonLimits) : fromJs(input.data, jsonLimits);
   if (!parsed.ok) throw new ProductExtractError(parsed.reason === 'syntax' ? 'invalid_input' : 'too_large', `data could not be read (${parsed.reason})`);
   const diagnostics = new Diagnostics(limits.maxDiagnostics);
-  const ctx = createContext({ baseUrl: base.url, limits, diagnostics, decimalSeparator: undefined });
+  const ctx = createContext({ baseUrl: base.url, limits, diagnostics, decimalSeparator: undefined, currency: fallback });
+  if (parsed.notes.invalidEscapes > 0) diagnostics.add('malformed_json', `${parsed.notes.invalidEscapes} string(s) with an escape JSON does not define read as null`, 'document');
+  if (parsed.notes.loneSurrogates > 0) diagnostics.add('json_repaired', `${parsed.notes.loneSurrogates} string(s) with unpaired surrogates; replaced with U+FFFD`, 'document');
   const origin = new URL(base.url).origin;
   const data = parsed.value;
   const candidates: ProductCandidate[] = [];
@@ -131,31 +133,35 @@ export function extractCatalog(input: CatalogInput, options: CatalogOptions = {}
     if (list.length > limits.maxProducts) diagnostics.add('limit_reached', `read ${limits.maxProducts} of ${list.length} records`, null);
     return list.slice(0, limits.maxProducts);
   };
-  switch (input.format) {
-    case 'shopify-products-json':
-    case 'shopify-product-js': {
-      const amounts = input.format === 'shopify-product-js' ? 'cents' : 'decimal';
-      take(records('products')).forEach((p, i) => {
-        if (!isObject(p) || !Array.isArray(p['variants'])) {
-          diagnostics.add('unrecognized_record', 'record is not a Shopify product', `products[${i}]`);
-          return;
-        }
-        candidates.push(shopifyProduct(p, ctx, { amounts, origin, currency: null, method: 'catalog-record', scope: 'item', locator: `products[${i}]` }));
-      });
-      break;
+  try {
+    switch (input.format) {
+      case 'shopify-products-json':
+      case 'shopify-product-js': {
+        const amounts = input.format === 'shopify-product-js' ? 'cents' : 'decimal';
+        take(records('products')).forEach((p, i) => {
+          if (!isObject(p) || !Array.isArray(p['variants'])) {
+            diagnostics.add('unrecognized_record', 'record is not a Shopify product', `products[${i}]`);
+            return;
+          }
+          candidates.push(shopifyProduct(p, ctx, { amounts, origin, currency: null, method: 'catalog-record', scope: 'item', locator: `products[${i}]` }));
+        });
+        break;
+      }
+      case 'woocommerce-store-api':
+        take(records('products')).forEach((p, i) => {
+          if (!isObject(p) || text(field(p, 'id')) === null) {
+            diagnostics.add('unrecognized_record', 'record is not a Store API product', `products[${i}]`);
+            return;
+          }
+          candidates.push(wooProduct(p, ctx, i));
+        });
+        break;
+      case 'schema-org':
+        candidates.push(...schemaCandidates([{ value: data, locator: 'document' }], ctx, 'json-ld').map((c) => ({ ...c, method: 'catalog-record' as const })));
+        break;
     }
-    case 'woocommerce-store-api':
-      take(records('products')).forEach((p, i) => {
-        if (!isObject(p) || text(field(p, 'id')) === null) {
-          diagnostics.add('unrecognized_record', 'record is not a Store API product', `products[${i}]`);
-          return;
-        }
-        candidates.push(wooProduct(p, ctx, i));
-      });
-      break;
-    case 'schema-org':
-      candidates.push(...schemaCandidates([{ value: data, locator: 'document' }], ctx, 'json-ld').map((c) => ({ ...c, method: 'catalog-record' as const })));
-      break;
+  } catch {
+    diagnostics.add('adapter_failed', `${input.format} reader failed; records read before the failure are kept`, null);
   }
   const products = buildProducts(candidates, { limits, diagnostics, baseUrl: base.url, currency: fallback, adapter: null, pageUrls: [] });
   return { url: base.url, observedAt: options.observedAt ?? null, format: input.format, products, diagnostics: diagnostics.finish() };
