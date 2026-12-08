@@ -67,6 +67,7 @@ import { diffRecords, planOperations, type DnsProvider } from '@formless63/dns-p
 import { compareRegistrations, inferDnsProvider } from '@formless63/domain-intel';
 import { createPangolinClient } from '@formless63/pangolin-client';
 import { createRateBudget, ProviderError, type ProviderErrorKind } from '@formless63/provider-http';
+import { classifyStatus, createResponsePolicy } from '@formless63/provider-http/policy';
 import { createRdapClient, type RdapDomain } from '@formless63/rdap';
 import { diffBlocks } from '@formless63/block-diff';
 import { proseMirrorDiff } from '@formless63/block-diff/prosemirror';
@@ -113,6 +114,9 @@ if (total !== '1.50') throw new Error('table');
 const saved: Promise<number> = new WriteBehind({ initialResult: 0, store: async () => 1 }).flush();
 if ((await saved) !== 0) throw new Error('write-behind');
 if (inferDnsProvider(['a.ns.cloudflare.com']) !== 'Cloudflare') throw new Error('infer');
+// The policy subpath shares the root's ProviderError class.
+const policyError = (() => { try { createResponsePolicy({ minIntervalMs: -1 }); } catch (error) { return error; } return null; })();
+if (!(policyError instanceof ProviderError) || classifyStatus(429) !== 'throttled') throw new Error('policy');
 const fetch = async (url: string) => new Response(JSON.stringify(url.endsWith('dns.json') ? { services: [[['example'], ['https://r.example.invalid/']]] } : { objectClassName: 'domain', ldhName: 'A.EXAMPLE', status: ['ok'] }));
 const found = await createRdapClient({ fetch }).lookup('a.example');
 if (found.status[0] !== 'active' || changes(found, found).length !== 0) throw new Error('rdap');

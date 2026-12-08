@@ -1,11 +1,13 @@
 {
   "name": "@formless63/provider-http",
-  "version": "0.2.0",
-  "description": "Safe HTTP plumbing for API clients: URL guards, bounded reads, sanitized errors, rate budgets.",
+  "version": "0.2.1",
+  "description": "Safe HTTP plumbing for API clients: URL guards, bounded reads, sanitized errors, rate budgets, request pacing and response policy.",
   "keywords": [
     "http",
     "fetch",
     "rate-limit",
+    "retry-after",
+    "backoff",
     "api-client"
   ],
   "license": "MIT",
@@ -32,6 +34,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./policy": {
+      "types": "./dist/policy.d.ts",
+      "default": "./dist/policy.js"
     },
     "./package.json": "./package.json"
   },
