@@ -355,3 +355,53 @@ describe('malformed input never throws', () => {
     }
   });
 });
+
+describe('limits and conflicts', () => {
+  const sale: SaleInput = { currency: USD, rounding: 'half-up', unitPrice: '10.00', costBasis: '1.00' };
+  const rule = (id: string): FeeRule => ({ id, category: 'marketplace', percent: '1', basis: ['items'] });
+
+  it('takes at most 100 fee rules', () => {
+    const fees = Array.from({ length: 101 }, (_, index) => rule(`r${index}`));
+    const result = estimateSale({ ...sale, fees });
+    expect(result.status === 'invalid' && result.issues).toEqual([{ path: 'fees', code: 'too_many_rows', message: 'at most 100 fee rules' }]);
+    expect(estimateSale({ ...sale, fees: fees.slice(0, 100) }).status).toBe('complete');
+  });
+
+  it('rejects a target that names more than one goal', () => {
+    const result = targetPrice(sale, { profit: '1.00', roiPercent: '5' } as never);
+    expect(result.status === 'invalid' && result.issues.map((issue) => issue.code)).toEqual(['conflict']);
+  });
+
+  it('reports a price it cannot certify as not_certified', () => {
+    const fees: FeeRule[] = [{ id: 'f', category: 'marketplace', percent: '99.999999', basis: ['items'] }];
+    const result = targetPrice({ ...sale, fees }, { profit: '0' });
+    expect(result.status !== 'invalid' && result.reachable).toBeNull();
+    expect(result.status !== 'invalid' && result.reason?.code).toBe('not_certified');
+  });
+
+  it('names hostile values by type in messages, without calling into them', () => {
+    const hostile = {
+      toString: () => {
+        throw new Error('boom');
+      }
+    };
+    const lot = landedCost({
+      currency: USD,
+      rounding: 'half-even',
+      basis: 'quantity',
+      lines: [{ id: 'a', quantity: 1, extendedCost: '1.00' }],
+      costs: [{ id: 'c', kind: 'freight', amount: '1.00', capitalized: true, lineId: hostile }]
+    } as never);
+    expect(lot.status === 'invalid' && lot.issues.some((issue) => issue.message === 'no line "object"')).toBe(true);
+    const actual = reconcileSale({
+      currency: USD,
+      rounding: 'half-even',
+      quantity: 1,
+      itemRevenue: '10.00',
+      costBasis: '1.00',
+      estimate: { ...estimateSale(sale), currency: hostile }
+    } as never);
+    expect(actual.status === 'invalid' && actual.issues.some((issue) => issue.message.startsWith('estimate is in object'))).toBe(true);
+    expect(compareSales([{ name: hostile, input: sale }] as never).status).toBe('invalid');
+  });
+});

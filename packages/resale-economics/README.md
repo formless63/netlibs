@@ -145,8 +145,9 @@ estimateScenarios({ ...listing, unitPrice: '39.99' }, [
   input's own price is ignored, and prices where the discount would exceed the item price are not searched.
   `reachable: true` with a `price`; `false` when provably no price reaches the target; `null` with a `reason`
   when it cannot be known (missing inputs, an ROI target on a zero or negative cost basis, a price beyond about
-  10^30 smallest units, or fee percentages so close to cancelling the price that 100000 checks cannot certify
-  the answer).
+  10^30 smallest units, or, with code `not_certified`, fee percentages so close to cancelling the price that
+  100000 checks cannot certify the answer). A target names exactly one of `profit`, `marginPercent` and
+  `roiPercent`; more than one is a `conflict`.
 - **Scenarios** may change anything, including `rounding` (the price change then rounds that way); a scenario
   in another currency or exponent is refused.
 - **Tables:** `priceSensitivity(input, { from, to, step })` and `quantitySensitivity(input, { quantities, vary:
@@ -220,12 +221,13 @@ seller remits it, the payout also carries `tax.sellerPayable`, which is owed onw
 ## Errors and limits
 
 - Issue codes: `not_decimal`, `too_precise`, `negative`, `not_integer`, `out_of_range`, `currency_mismatch`,
-  `unknown_rounding`, `zero_weight`, `conflict`, `duplicate_id`, `unknown_reference`, `too_many_rows`.
+  `unknown_rounding`, `zero_weight`, `conflict`, `duplicate_id`, `unknown_reference`, `too_many_rows`, and
+  `not_certified` (only as a solved price's `reason`, see above).
 - Warnings (results still returned): a negative line landed cost, a plan or sale that loses money, refunds
   above what was received.
 - Quantities are whole units (a safe integer, or a string of digits for larger counts). Goods sold by weight
   or length need a whole unit such as grams.
-- At most 100000 acquisition lines and 1001 sensitivity rows. Prices are solved up to about 10^30 of the
+- At most 100000 acquisition lines, 100 fee rules per calculation and 1001 sensitivity rows. Prices are solved up to about 10^30 of the
   smallest unit.
 - Not here: market values or comparable sales, exchange rates, income tax, accounting entries, inventory
   tracking, or any platform's fee schedule.

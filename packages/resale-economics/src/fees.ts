@@ -55,7 +55,14 @@ export interface ParsedFeeRule {
   rounding: RoundingMode;
 }
 
+/** Most fee rules one calculation takes; each one adds work to every price a solver checks. */
+export const MAX_FEE_RULES = 100;
+
 export function readFeeRules(r: Reader, rules: unknown, path = 'fees'): ParsedFeeRule[] {
+  if (Array.isArray(rules) && rules.length > MAX_FEE_RULES) {
+    r.issue(path, 'too_many_rows', `at most ${MAX_FEE_RULES} fee rules`);
+    return [];
+  }
   const ids = new Set<string>();
   return r.objects(path, rules).map(({ item: rule, path: at }) => {
     const id = r.id(`${at}.id`, rule.id, ids);

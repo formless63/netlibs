@@ -44,7 +44,8 @@ export const ISSUE_CODES = [
   'conflict',
   'duplicate_id',
   'unknown_reference',
-  'too_many_rows'
+  'too_many_rows',
+  'not_certified'
 ] as const;
 export type IssueCode = (typeof ISSUE_CODES)[number];
 
@@ -184,6 +185,11 @@ export class Reader {
     if (units === null) return this.issue(path, 'not_integer', 'expected a whole number (a safe integer or a string of digits)');
     if (units < min) return this.issue(path, 'out_of_range', `must be at least ${min}`);
     return units;
+  }
+
+  /** Names a hostile value without calling into it: the string itself, or its type. */
+  static describe(value: unknown): string {
+    return typeof value === 'string' ? value : typeof value;
   }
 
   /** A plain object, or null with an issue. */

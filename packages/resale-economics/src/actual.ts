@@ -146,7 +146,7 @@ function readEstimate(r: Reader, value: unknown, scale: number): ReadEstimate | 
   if (e.status === 'invalid') return r.issue('estimate', 'out_of_range', 'the estimate is invalid');
   if (e.status !== 'complete' && e.status !== 'incomplete') return r.issue('estimate.status', 'out_of_range', 'expected a result of estimateSale');
   if (e.currency !== r.currencyCode) {
-    return r.issue('estimate.currency', 'currency_mismatch', `estimate is in ${String(e.currency)}, sale in ${r.currencyCode}`);
+    return r.issue('estimate.currency', 'currency_mismatch', `estimate is in ${Reader.describe(e.currency)}, sale in ${r.currencyCode}`);
   }
   let finest = scale;
   const field = (object: unknown, key: string): unknown =>

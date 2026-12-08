@@ -99,6 +99,8 @@ type Goal =
   | { kind: 'roi'; percent: Decimal };
 
 function readGoal(r: Reader, target: Record<string, unknown>): Goal | null {
+  const given = ['profit', 'marginPercent', 'roiPercent'].filter((key) => target[key] !== undefined);
+  if (given.length > 1) return r.issue('target', 'conflict', `give one of profit, marginPercent or roiPercent, not ${given.join(' and ')}`);
   if (target.profit !== undefined) {
     const amount = r.money('target.profit', target.profit, { signed: true });
     return amount === null ? null : { kind: 'profit', amount };
@@ -272,7 +274,7 @@ export function targetPrice(input: SaleInput, target: PriceTarget): PriceSolutio
       if (evaluations++ >= MAX_EVALUATIONS) {
         return answer(null, null, {
           path: 'target',
-          code: 'too_many_rows',
+          code: 'not_certified',
           message: `the lowest price could not be certified within ${MAX_EVALUATIONS} evaluations`
         });
       }

@@ -318,7 +318,7 @@ export function landedCost(input: LandedCostInput): LandedCostResult {
     let lineIndex: number | null = null;
     if (cost.lineId !== undefined) {
       lineIndex = lines.findIndex((line) => line.id === cost.lineId);
-      if (lineIndex === -1) r.issue(`${path}.lineId`, 'unknown_reference', `no line "${cost.lineId}"`);
+      if (lineIndex === -1) r.issue(`${path}.lineId`, 'unknown_reference', `no line "${Reader.describe(cost.lineId)}"`);
     }
     const basis = cost.basis === undefined ? defaultBasis : basisOf(r, `${path}.basis`, cost.basis);
     return { id, kind, amount, capitalized: cost.capitalized === true, lineIndex, basis, path };

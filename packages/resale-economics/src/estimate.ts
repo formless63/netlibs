@@ -560,7 +560,7 @@ export function compareSales(options: readonly SaleOption[]): SaleComparison {
   const entries = r.objects('options', options);
   const inputs = entries.map(({ item, path }) => {
     if (typeof item.name !== 'string') r.issue(`${path}.name`, 'out_of_range', 'expected a string');
-    return { name: String(item.name), input: r.object(`${path}.input`, item.input), path };
+    return { name: Reader.describe(item.name), input: r.object(`${path}.input`, item.input), path };
   });
   if (r.issues.length > 0) return r.invalid();
   const first = inputs[0]!.input!.currency as Partial<Currency> | null | undefined;
