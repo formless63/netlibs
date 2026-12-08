@@ -6,8 +6,8 @@
  *   bun scripts/release.ts --dry-run  pack and run `npm publish --dry-run`
  *   bun scripts/release.ts --publish  publish (CI only; see docs/releasing.md)
  *
- * With trusted publishing (OIDC) npm adds provenance itself. With a token
- * (first release only) `--provenance` is passed explicitly.
+ * Publishing uses trusted publishing (OIDC), which adds provenance itself. A
+ * brand-new package is published once by hand first (docs/releasing.md).
  */
 import { $ } from 'bun';
 import { readdir, rm } from 'node:fs/promises';
@@ -58,15 +58,19 @@ if (mode === 'plan' || pending.length === 0) process.exit(0);
 
 await rm(`${root}artifacts`, { recursive: true, force: true });
 await $`bun scripts/pack.ts`.cwd(root).quiet();
-const usingToken = Boolean(process.env['NODE_AUTH_TOKEN']);
 for (const name of pending) {
   const { version } = manifests.get(name)!;
   const tarball = `${root}artifacts/${name.slice(1).replace('/', '-')}-${version}.tgz`;
-  const flags = ['--access', 'public', ...(mode === 'dry-run' ? ['--dry-run'] : []), ...(usingToken && mode === 'publish' ? ['--provenance'] : [])];
+  const flags = ['--access', 'public', ...(mode === 'dry-run' ? ['--dry-run'] : [])];
   // npm limits how fast one account creates packages (HTTP 429); wait and retry.
   for (let attempt = 1; ; attempt += 1) {
     const result = await $`npm publish ${tarball} ${flags}`.cwd(root).nothrow();
     if (result.exitCode === 0) break;
+    // The registry can answer "not found" for a minute after a version appears.
+    if (/cannot publish over the previously published versions/.test(result.stderr.toString())) {
+      console.log(`${name}@${version} is already on npm`);
+      break;
+    }
     const rateLimited = /E429|429 Too Many Requests/.test(result.stderr.toString());
     if (!rateLimited || attempt === 4) throw new Error(`npm publish failed for ${name}@${version}`);
     const waitMs = 120_000 * attempt;

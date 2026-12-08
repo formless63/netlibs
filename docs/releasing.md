@@ -10,24 +10,30 @@ packages that need its new behaviour at the same time. Before 1.0, a breaking ch
 `bun scripts/release.ts` shows what would be published; `--dry-run` also packs and runs `npm publish --dry-run`
 (CI does this on every push).
 
-## One-time setup
+## A new package
 
-npm only lets a trusted publisher be configured for a package that already exists, so the first release uses a
-short-lived token and every later one uses GitHub's OIDC identity with no stored secret.
+npm lets a trusted publisher be set only on a package that already exists, so the maintainer publishes a new
+package's first version by hand, without any token. Every later version is published by the workflow through
+GitHub's OIDC identity, with provenance. There is no npm token or `NPM_TOKEN` secret, and none should be added:
+npm is phasing out tokens that bypass two-factor authentication.
 
-1. **Scope.** The `@formless63` scope belongs to the npm user account `formless63`, which has two-factor
-   authentication on.
-2. **First-release token.** Create a granular access token: read and write (publish), only the `@formless63`
-   scope, "bypass two-factor authentication" ticked, and the shortest expiry offered. Store it without showing
-   it to anyone: `gh secret set NPM_TOKEN -R formless63/netlibs` (paste when prompted).
-3. **First release.** Merge to `main` (or run the Release workflow by hand). Every package is published with
-   provenance.
-4. **Trusted publishing.** For each package, on npmjs.com open the package, then Settings, then Trusted
-   publishing, and add GitHub Actions with user `formless63`, repository `netlibs`, workflow
-   `release.yml` and environment `npm`. With npm 11.15 or later this can be scripted:
-   `npm trust github @formless63/<name> --file release.yml --repo formless63/netlibs --allow-publish`.
-5. **Close the door.** Delete the token on npmjs.com and run `gh secret delete NPM_TOKEN -R formless63/netlibs`.
-   For each package, set Settings, then Publishing access, to "Require two-factor authentication and disallow
-   tokens". Trusted publishing keeps working.
+The `@formless63` scope belongs to the npm user `formless63`, which has two-factor authentication on. The
+first Release run after a new package merges fails with a 404 for it; that is expected.
 
-A new package later needs steps 2 to 5 for that package only.
+On a machine with this repository at the merged `main`, using npm 12:
+
+```bash
+bun install --frozen-lockfile && bun run build
+mkdir -p artifacts/first-publish
+cp LICENSE packages/<name>/LICENSE
+(cd packages/<name> && bun pm pack --destination ../../artifacts/first-publish)
+
+npx -y npm@12 login                      # approve in the browser
+npx -y npm@12 publish ./artifacts/first-publish/formless63-<name>-<version>.tgz --access public
+npx -y npm@12 trust github @formless63/<name> --file release.yml --repo formless63/netlibs --allow-publish
+npx -y npm@12 access set mfa=publish @formless63/<name>   # only after trust, or the next release fails with 403
+npx -y npm@12 logout
+```
+
+Then rerun the failed Release run; it should report nothing to publish. The first version carries no
+provenance; later ones do. New versions can take a few minutes to become visible on the registry.
