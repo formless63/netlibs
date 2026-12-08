@@ -49,6 +49,7 @@ viewers, a rich-text editor and document utilities. Use one or combine several. 
 | --- | --- | --- |
 | [`json-redact`](packages/json-redact) | Redact secret-named keys before logging or storing JSON | nothing |
 | [`recurring-costs`](packages/recurring-costs) | Total recurring prices exactly and project renewal dates | nothing |
+| [`market-research`](packages/market-research) | Exchange research tasks and results with researchers or agents, and summarize comparable prices exactly (experimental) | zod |
 | [`forms-pdf`](packages/forms-pdf) | Inspect, fill and flatten PDF AcroForms (experimental) | pdf-lib |
 | [`ami-asterisk`](packages/ami-asterisk) | Connect to the Asterisk Manager Interface and observe events (experimental) | nothing |
 | [`fax`](packages/fax) | Validate fax requests, generate covers, and prepare PDF/TIFF pages using optional subpaths (experimental) | pdf-lib for `/pdf` |

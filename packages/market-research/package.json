@@ -1,0 +1,45 @@
+{
+  "name": "@formless63/market-research",
+  "version": "0.1.0",
+  "description": "Versioned research packets and results, evidence, comparable prices and exact summaries for market research by people or agents.",
+  "keywords": [
+    "market-research",
+    "comparables",
+    "pricing",
+    "evidence",
+    "agents"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formless63/netlibs.git",
+    "directory": "packages/market-research"
+  },
+  "homepage": "https://github.com/formless63/netlibs/tree/main/packages/market-research#readme",
+  "bugs": {
+    "url": "https://github.com/formless63/netlibs/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "zod": "^4.6.0"
+  }
+}
