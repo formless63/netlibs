@@ -1,0 +1,44 @@
+{
+  "name": "@formless63/invoice-ninja-client",
+  "version": "0.1.0",
+  "description": "Read clients and invoices with exact monetary amounts.",
+  "keywords": [
+    "invoice",
+    "ninja",
+    "client"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formless63/netlibs.git",
+    "directory": "packages/invoice-ninja-client"
+  },
+  "homepage": "https://github.com/formless63/netlibs/tree/main/packages/invoice-ninja-client#readme",
+  "bugs": {
+    "url": "https://github.com/formless63/netlibs/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@formless63/provider-http": "workspace:^",
+    "zod": "^4.6.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

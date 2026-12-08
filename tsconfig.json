@@ -89,10 +89,22 @@
       ],
       "@formless63/unraid-client": [
         "./packages/unraid-client/src/index.ts"
+      ],
+      "@formless63/s3-storage": [
+        "./packages/s3-storage/src/index.ts"
+      ],
+      "@formless63/smtp-email": [
+        "./packages/smtp-email/src/index.ts"
+      ],
+      "@formless63/invoice-ninja-client": [
+        "./packages/invoice-ninja-client/src/index.ts"
       ]
     }
   },
   "include": [
+    "packages/invoice-ninja-client/test",
+    "packages/smtp-email/test",
+    "packages/s3-storage/test",
     "packages/cloudflare-dns/test",
     "packages/dns-plan/test",
     "packages/domain-intel/test",
