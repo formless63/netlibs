@@ -29,6 +29,12 @@ export const EBAY_ORDERS_MAX_IDS = 50;
  * derived, which are exact sums or quotients of reported amounts in one currency.
  */
 export interface EbayOrder {
+  /**
+   * With `keepRaw` only: this order's object as eBay sent it (for `getOrder`, the whole answer). Not
+   * validated. It holds the buyer's personal data (name, address, email, phone, tax id) that the
+   * normalized fields leave out.
+   */
+  raw?: unknown;
   orderId: string;
   legacyOrderId: string | null;
   /** The seller's sales record number. */
@@ -130,6 +136,8 @@ export interface EbayShippingFulfillment {
   trackingNumber: string | null;
   shippedAt: string | null;
   lines: Array<{ lineItemId: string; quantity: number | null }>;
+  /** With `keepRaw` only: this fulfillment's object as eBay sent it. Not validated. */
+  raw?: unknown;
 }
 
 export interface EbayOrdersQuery {

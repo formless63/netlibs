@@ -656,3 +656,39 @@ describe('Trading reads (watch list and won items)', () => {
     expect((await caught(client.forUser({ token: userToken() }).getPurchases())).kind).toBe('invalid_response');
   });
 });
+
+describe('keepRaw', () => {
+  it('adds eBay answers as received only when asked, never with credentials', async () => {
+    const searchBody = { itemSummaries: [summary(1)], total: 1, offset: 0, limit: 50, extraField: 'kept' };
+    const ordersBody = { orders: [order()], total: 1, offset: 0, limit: 50 };
+    const watchXml = tradingAck(
+      'GetMyeBayBuying',
+      `<WatchList><ItemArray>${watchItem('110000000201')}</ItemArray><PaginationResult><TotalNumberOfPages>1</TotalNumberOfPages><TotalNumberOfEntries>1</TotalNumberOfEntries></PaginationResult></WatchList>`
+    );
+
+    const off = setup([appGranted(), json(searchBody), json(ordersBody), xml(watchXml)]);
+    const offPage = await off.client.searchListings({ query: 'widget' });
+    const offOrders = await off.client.forUser({ token: userToken() }).getOrders();
+    const offWatch = await off.client.forUser({ token: userToken() }).getWatchlistPage();
+    expect('raw' in offPage).toBe(false);
+    expect('raw' in offPage.listings[0]!).toBe(false);
+    expect('raw' in offOrders).toBe(false);
+    expect('raw' in offOrders.orders[0]!).toBe(false);
+    expect('raw' in offWatch).toBe(false);
+
+    const on = setup([appGranted(), json(searchBody), json(ordersBody), xml(watchXml), xml(watchXml)], { keepRaw: true });
+    const page = await on.client.searchListings({ query: 'widget' });
+    expect(page.raw).toEqual(searchBody);
+    expect(page.listings[0]!.raw).toEqual(searchBody.itemSummaries[0]);
+    const user = on.client.forUser({ token: userToken() });
+    const orders = await user.getOrders();
+    expect(orders.raw).toEqual(ordersBody);
+    // The normalized order leaves buyer personal data out; the raw one is eBay's object, personal data included.
+    expect(orders.orders[0]!.raw).toEqual(ordersBody.orders[0]);
+    const watch = await user.getWatchlistPage();
+    expect(watch.raw).toBe(watchXml);
+    const all = await user.getWatchlist();
+    expect(all.rawPages).toEqual([watchXml]);
+    expect(leaks([page, orders, watch, all])).toEqual([]);
+  });
+});

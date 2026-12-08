@@ -147,7 +147,29 @@ and provider text in them has the client secret, the Basic credential, the last 
 code of that exchange and, in a user client's errors, that user's tokens removed. Redaction is scoped this way so a
 long-lived client serving many users holds a fixed handful of credentials, not every token it has ever seen. Results carry no tokens, except the `EbayUserToken` values whose whole point
 is to be stored by the caller. Order buyer data is reduced to the eBay user name and the ship-to country and region;
-addresses, emails, phone numbers, tax ids and gift messages are not copied.
+addresses, emails, phone numbers, tax ids and gift messages are not copied, unless `keepRaw` is on (below).
+
+## Raw answers (`keepRaw`)
+
+`createEbayClient({ ..., keepRaw: true })` also returns eBay's answers as received, beside the normalized results.
+Off by default; when off, no `raw` or `rawPages` property exists.
+
+| Result | `raw` |
+| --- | --- |
+| `searchListings`, `sellerListings` page; `getOrders` / `iterateOrders` page | The whole JSON body |
+| Each listing in a page; each order in a page | That record's object from the body |
+| `getItem`, `getItemByLegacyId`, `getOrder` | The whole JSON body |
+| Each of `getShippingFulfillments` | That fulfillment's object |
+| `getWatchlistPage` | The Trading XML text |
+| `getWatchlist`, `getPurchases` | `rawPages`: one XML text per page read |
+
+Multi-page REST results (`searchAllListings`, `listOrders`) carry raw on each listing or order. JSON raw is typed
+`unknown` and is not validated; parse it yourself.
+
+**Raw order answers contain buyer personal data**: full name, postal address, email, phone number, tax
+identifiers and gift messages. Raw Trading answers hold seller and buyer user ids. Store them only where that data
+is allowed to be, with matching retention and access control. Raw is the response body only. Request headers,
+tokens and credentials are never included, and token endpoint answers never get raw.
 
 ## Rate limits
 

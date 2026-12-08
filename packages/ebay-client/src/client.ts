@@ -91,6 +91,11 @@ export interface EbayClientOptions {
    * every client that shares a keyset. Default: 5 burst, 1 per second, private to this client.
    */
   rateBudget?: RateBudget;
+  /**
+   * Also return eBay's answers as received, beside the normalized results (`raw`, `rawPages`). Default
+   * false. Order answers hold buyer personal data: see the README before storing them.
+   */
+  keepRaw?: boolean;
   /** Told about search or watch-list rows that could not be read and were left out. */
   onSkipped?: (info: { operation: string; index: number }) => void;
   /** Test seam for token expiry. */
@@ -143,6 +148,8 @@ export interface EbayOrdersPage {
   limit: number;
   /** The offset of the next page; null on the last page. */
   nextOffset: number | null;
+  /** With `keepRaw` only: the whole answer body as eBay sent it. Not validated. */
+  raw?: unknown;
 }
 
 export interface EbayOrdersResult {
@@ -163,6 +170,8 @@ export interface EbayTradingPageResult<T> {
   totalPages: number | null;
   totalEntries: number | null;
   hasMore: boolean;
+  /** With `keepRaw` only: the Trading XML answer as eBay sent it. */
+  raw?: string;
 }
 
 export interface EbayUserClient {
@@ -188,12 +197,15 @@ export interface EbayUserClient {
     options?: RequestOptions
   ): Promise<EbayTradingPageResult<EbayWatchlistItem>>;
   /** Every page, up to `maxPages` (default 20). Items are de-duplicated by id. */
-  getWatchlist(input?: { entriesPerPage?: number; maxPages?: number }, options?: RequestOptions): Promise<{ items: EbayWatchlistItem[]; pages: number; complete: boolean }>;
+  getWatchlist(
+    input?: { entriesPerPage?: number; maxPages?: number },
+    options?: RequestOptions
+  ): Promise<{ items: EbayWatchlistItem[]; pages: number; complete: boolean; rawPages?: string[] }>;
   /** The user's won items, grouped into purchases (Trading `GetMyeBayBuying` `WonList`). */
   getPurchases(
     input?: { durationInDays?: number; entriesPerPage?: number; maxPages?: number },
     options?: RequestOptions
-  ): Promise<{ purchases: EbayPurchase[]; pages: number; complete: boolean }>;
+  ): Promise<{ purchases: EbayPurchase[]; pages: number; complete: boolean; rawPages?: string[] }>;
 }
 
 export interface EbayClient {
@@ -290,6 +302,9 @@ export function createEbayClientWithTransport(options: EbayClientOptions): { cli
   if (!/^EBAY_[A-Z_]{2,12}$/.test(marketplaceId)) throw invalidInput('the eBay marketplace id is malformed');
   const now = options.now ?? Date.now;
   const skipped = (operation: string) => (index: number) => options.onSkipped?.({ operation, index });
+  const keepRaw = options.keepRaw === true;
+  /** The answer body, parsed again unvalidated, for `keepRaw`. Called only after `transport.json` accepted it. */
+  const rawBody = (result: HttpResult): unknown => JSON.parse(result.text) as unknown;
 
   const transport = createTransport({
     baseUrl: ebayApiOrigin(environment),
@@ -356,7 +371,8 @@ export function createEbayClientWithTransport(options: EbayClientOptions): { cli
     const query = searchQuery(input);
     const operation = 'browse.search';
     const result = await appGet(operation, '/buy/browse/v1/item_summary/search', query, signal);
-    return mapSearchPage(transport.json(result, operation, searchPageSchema), skipped(operation));
+    const page = mapSearchPage(transport.json(result, operation, searchPageSchema), skipped(operation), keepRaw);
+    return keepRaw ? { ...page, raw: rawBody(result) } : page;
   }
 
   async function searchAll(
@@ -441,7 +457,8 @@ export function createEbayClientWithTransport(options: EbayClientOptions): { cli
       if (error.kind === 'not_found') return null;
       throw error;
     }
-    return mapItem(transport.json(result, operation, itemSchema));
+    const item = mapItem(transport.json(result, operation, itemSchema));
+    return keepRaw ? { ...item, raw: rawBody(result) } : item;
   }
 
   /* ---------------------------------------------------------------- user sessions */
@@ -566,13 +583,13 @@ export function createEbayClientWithTransport(options: EbayClientOptions): { cli
             signal
           });
           if (result.status !== 200) throw transport.refusal(result, operation, secrets());
-          return readTradingResponse(result.text, callName, operation, transport.maxResponseBytes);
+          return { ...readTradingResponse(result.text, callName, operation, transport.maxResponseBytes), text: result.text };
         },
         (answer) => answer.failure !== null && isTradingAuthFailure(answer.failure),
         signal
       );
       if (response.failure) throw tradingFailureError(response.failure, operation, (text) => transport.safeText(text, secrets()));
-      return response.root;
+      return { root: response.root, text: response.text };
     }
 
     const pageResult = <T>(items: T[], page: TradingPage, perPage: number, rawCount: number): EbayTradingPageResult<T> => ({
@@ -587,26 +604,29 @@ export function createEbayClientWithTransport(options: EbayClientOptions): { cli
       const pageNumber = positiveInt(input.pageNumber, 1, 100_000, 'the watch list page number');
       const perPage = positiveInt(input.entriesPerPage, 100, EBAY_WATCHLIST_MAX_PER_PAGE, 'entriesPerPage');
       const operation = 'trading.watchlist';
-      const root = await tradingRead('GetMyeBayBuying', operation, watchlistRequest(pageNumber, perPage), signal);
+      const { root, text } = await tradingRead('GetMyeBayBuying', operation, watchlistRequest(pageNumber, perPage), signal);
       const { items, page, rows } = mapWatchlist(root, pageNumber, skipped(operation));
-      return pageResult(items, page, perPage, rows);
+      const result = pageResult(items, page, perPage, rows);
+      return keepRaw ? { ...result, raw: text } : result;
     }
 
     async function ordersPage(query: EbayOrdersQuery, signal: AbortSignal | undefined): Promise<EbayOrdersPage> {
       const operation = 'fulfillment.getOrders';
       const params = ordersQuery(query);
-      const body = transport.json(await restGet(operation, '/sell/fulfillment/v1/order', params, signal), operation, ordersPageSchema, secrets());
-      const orders = (body.orders ?? []).map((raw) => {
+      const result = await restGet(operation, '/sell/fulfillment/v1/order', params, signal);
+      const body = transport.json(result, operation, ordersPageSchema, secrets());
+      const orders = (body.orders ?? []).map((raw): EbayOrder => {
         const parsed = orderSchema.safeParse(raw);
         // An unreadable order fails the page: skipping it would move a sync watermark past it.
         if (!parsed.success) throw new EbayError({ kind: 'invalid_response', message: `the eBay answer to ${operation} has a malformed order`, operation, status: 200 });
-        return mapOrder(parsed.data);
+        return keepRaw ? { raw, ...mapOrder(parsed.data) } : mapOrder(parsed.data);
       });
       const offset = body.offset ?? Number(params['offset']);
       const limit = body.limit ?? Number(params['limit']);
       const total = body.total ?? null;
       const more = body.next !== undefined && body.next !== '' ? true : total !== null && offset + orders.length < total;
-      return { orders, total, offset, limit, nextOffset: more && orders.length > 0 ? offset + orders.length : null };
+      const page: EbayOrdersPage = { orders, total, offset, limit, nextOffset: more && orders.length > 0 ? offset + orders.length : null };
+      return keepRaw ? { ...page, raw: rawBody(result) } : page;
     }
 
     /**
@@ -655,31 +675,38 @@ export function createEbayClientWithTransport(options: EbayClientOptions): { cli
         const path = `/sell/fulfillment/v1/order/${encodeURIComponent(checkOrderId(orderId))}`;
         const result = await restGet(operation, path, requestOptions.taxBreakdown ? { fieldGroups: 'TAX_BREAKDOWN' } : {}, requestOptions.signal);
         if (result.status === 404) return null;
-        return mapOrder(transport.json(result, operation, orderSchema, secrets()));
+        const order = mapOrder(transport.json(result, operation, orderSchema, secrets()));
+        return keepRaw ? { raw: rawBody(result), ...order } : order;
       },
       async getShippingFulfillments(orderId, requestOptions = {}) {
         const operation = 'fulfillment.getShippingFulfillments';
         const path = `/sell/fulfillment/v1/order/${encodeURIComponent(checkOrderId(orderId))}/shipping_fulfillment`;
         const result = await restGet(operation, path, {}, requestOptions.signal);
-        return mapFulfillments(transport.json(result, operation, fulfillmentsSchema, secrets()));
+        const fulfillments = mapFulfillments(transport.json(result, operation, fulfillmentsSchema, secrets()));
+        if (!keepRaw) return fulfillments;
+        const body = rawBody(result) as { fulfillments?: unknown[] };
+        return fulfillments.map((fulfillment, index) => ({ ...fulfillment, raw: body.fulfillments?.[index] }));
       },
       getWatchlistPage: (input = {}, requestOptions = {}) => watchlistPage(input, requestOptions.signal),
       async getWatchlist(input = {}, requestOptions = {}) {
         const maxPages = positiveInt(input.maxPages, 20, 1000, 'maxPages');
         const items: EbayWatchlistItem[] = [];
         const seen = new Set<string>();
+        const rawPages: string[] = [];
+        const done = (pages: number, complete: boolean) => ({ items, pages, complete, ...(keepRaw ? { rawPages } : {}) });
         for (let pageNumber = 1; ; pageNumber += 1) {
           const page = await watchlistPage(
             { pageNumber, ...(input.entriesPerPage === undefined ? {} : { entriesPerPage: input.entriesPerPage }) },
             requestOptions.signal
           );
+          if (page.raw !== undefined) rawPages.push(page.raw);
           for (const item of page.items) {
             if (seen.has(item.legacyItemId)) continue;
             seen.add(item.legacyItemId);
             items.push(item);
           }
-          if (!page.hasMore || page.items.length === 0) return { items, pages: pageNumber, complete: true };
-          if (pageNumber >= maxPages) return { items, pages: pageNumber, complete: false };
+          if (!page.hasMore || page.items.length === 0) return done(pageNumber, true);
+          if (pageNumber >= maxPages) return done(pageNumber, false);
         }
       },
       async getPurchases(input = {}, requestOptions = {}) {
@@ -688,14 +715,22 @@ export function createEbayClientWithTransport(options: EbayClientOptions): { cli
         const days = input.durationInDays === undefined ? null : positiveInt(input.durationInDays, 1, EBAY_WON_LIST_MAX_DAYS, 'durationInDays');
         const operation = 'trading.wonList';
         const entries: ReturnType<typeof mapWonListPage>['entries'] = [];
+        const rawPages: string[] = [];
+        const done = (pages: number, complete: boolean) => ({
+          purchases: groupPurchases(entries, operation),
+          pages,
+          complete,
+          ...(keepRaw ? { rawPages } : {})
+        });
         for (let pageNumber = 1; ; pageNumber += 1) {
-          const root = await tradingRead('GetMyeBayBuying', operation, wonListRequest(pageNumber, perPage, days), requestOptions.signal);
+          const { root, text } = await tradingRead('GetMyeBayBuying', operation, wonListRequest(pageNumber, perPage, days), requestOptions.signal);
+          if (keepRaw) rawPages.push(text);
           const { entries: found, page } = mapWonListPage(root, pageNumber);
           entries.push(...found);
           const hasMore = page.totalPages !== null ? pageNumber < page.totalPages : found.length >= perPage;
           // Grouped once at the end: one checkout's lines can fall on different pages.
-          if (!hasMore || found.length === 0) return { purchases: groupPurchases(entries, operation), pages: pageNumber, complete: true };
-          if (pageNumber >= maxPages) return { purchases: groupPurchases(entries, operation), pages: pageNumber, complete: false };
+          if (!hasMore || found.length === 0) return done(pageNumber, true);
+          if (pageNumber >= maxPages) return done(pageNumber, false);
         }
       }
     };

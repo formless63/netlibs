@@ -118,6 +118,8 @@ export interface EbayListingSummary {
   listedAt: string | null;
   /** `itemEndDate`, ISO 8601. */
   endsAt: string | null;
+  /** With `keepRaw` only: this listing's object as eBay sent it (for `getItem`, the whole answer). Not validated. */
+  raw?: unknown;
 }
 
 export interface EbaySearchPage {
@@ -134,6 +136,8 @@ export interface EbaySearchPage {
   /** Rows eBay returned, readable or not. */
   rows: number;
   warnings: EbaySearchWarning[];
+  /** With `keepRaw` only: the whole answer body as eBay sent it. Not validated. */
+  raw?: unknown;
 }
 
 /** One listing from Browse `getItem`: a summary plus availability. Prices are asking prices. */
@@ -378,13 +382,14 @@ function nextOffset(next: string | undefined, offset: number | null, returned: n
 
 export function mapSearchPage(
   body: z.infer<typeof searchPageSchema>,
-  skipped: (index: number) => void
+  skipped: (index: number) => void,
+  keepRaw = false
 ): EbaySearchPage {
   const rows = body.itemSummaries ?? [];
   const listings: EbayListingSummary[] = [];
   rows.forEach((row, index) => {
     const parsed = summarySchema.safeParse(row);
-    if (parsed.success) listings.push(mapSummary(parsed.data));
+    if (parsed.success) listings.push(keepRaw ? { ...mapSummary(parsed.data), raw: row } : mapSummary(parsed.data));
     else skipped(index);
   });
   const offset = body.offset ?? null;
