@@ -51,6 +51,7 @@ viewers, a rich-text editor and document utilities. Use one or combine several. 
 | [`recurring-costs`](packages/recurring-costs) | Total recurring prices exactly and project renewal dates | nothing |
 | [`market-research`](packages/market-research) | Exchange research tasks and results with researchers or agents, and summarize comparable prices exactly (experimental) | zod |
 | [`resale-economics`](packages/resale-economics) | Work out landed costs, fees, break-even prices and realized profit for resale, exactly | nothing |
+| [`product-extract`](packages/product-extract) | Extract products, variants and offers from storefront HTML and catalog JSON, without fetching | htmlparser2, css-select |
 | [`forms-pdf`](packages/forms-pdf) | Inspect, fill and flatten PDF AcroForms (experimental) | pdf-lib |
 | [`ami-asterisk`](packages/ami-asterisk) | Connect to the Asterisk Manager Interface and observe events (experimental) | nothing |
 | [`fax`](packages/fax) | Validate fax requests, generate covers, and prepare PDF/TIFF pages using optional subpaths (experimental) | pdf-lib for `/pdf` |

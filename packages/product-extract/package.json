@@ -1,0 +1,49 @@
+{
+  "name": "@formless63/product-extract",
+  "version": "0.1.0",
+  "description": "Extract normalized product, variant and offer data from storefront HTML and catalog JSON, without network access.",
+  "keywords": [
+    "product",
+    "json-ld",
+    "schema.org",
+    "ecommerce",
+    "structured-data",
+    "shopify",
+    "woocommerce"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formless63/netlibs.git",
+    "directory": "packages/product-extract"
+  },
+  "homepage": "https://github.com/formless63/netlibs/tree/main/packages/product-extract#readme",
+  "bugs": {
+    "url": "https://github.com/formless63/netlibs/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "css-select": "7.0.0",
+    "domhandler": "6.0.1",
+    "htmlparser2": "12.0.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
