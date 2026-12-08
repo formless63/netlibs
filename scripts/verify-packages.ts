@@ -73,10 +73,20 @@ import { proseMirrorDiff } from '@formless63/block-diff/prosemirror';
 import { fileDelivery } from '@formless63/file-delivery';
 import { column, decimal, readTable } from '@formless63/messy-table';
 import { WriteBehind } from '@formless63/write-behind';
+import { createStorage } from '@formless63/s3-storage';
+import { createEmail } from '@formless63/smtp-email';
+import { createInvoiceNinjaClient } from '@formless63/invoice-ninja-client';
 import type { Registrar } from '@formless63/registrar';
 import { assertRegistrarConformance } from '@formless63/registrar/testing';
 import { createNamecheapRegistrar } from '@formless63/registrar-namecheap';
 import { createSpaceshipRegistrar } from '@formless63/registrar-spaceship';
+
+const storage = createStorage({ bucket: 'example-bucket', region: 'us-east-1' });
+storage.close();
+const email = createEmail({ host: 'smtp.example.test', port: 587, security: 'starttls', from: { address: 'sender@example.test' }, maxRecipients: 2 });
+email.close();
+const invoices = createInvoiceNinjaClient({ baseUrl: 'https://billing.example.test', apiToken: 'synthetic-token' });
+if (typeof invoices.getInvoice !== 'function') throw new Error('invoice client');
 
 const registrars: Registrar[] = [
   createSpaceshipRegistrar({ apiKey: 'k', apiSecret: 's' }),

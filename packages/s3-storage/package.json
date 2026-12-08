@@ -1,0 +1,43 @@
+{
+  "name": "@formless63/s3-storage",
+  "version": "0.1.0",
+  "description": "Private S3 object storage with bounded presigning and multipart uploads.",
+  "keywords": [
+    "s3",
+    "storage"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formless63/netlibs.git",
+    "directory": "packages/s3-storage"
+  },
+  "homepage": "https://github.com/formless63/netlibs/tree/main/packages/s3-storage#readme",
+  "bugs": {
+    "url": "https://github.com/formless63/netlibs/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "3.1186.0",
+    "@aws-sdk/s3-request-presigner": "3.1186.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -35,6 +35,14 @@ viewers, a rich-text editor and document utilities. Use one or combine several. 
 | [`victoriametrics-client`](packages/victoriametrics-client) | Run PromQL against VictoriaMetrics and LogsQL against VictoriaLogs | zod, `provider-http` |
 | [`unraid-client`](packages/unraid-client) | Read an Unraid server's host, array, disks and containers | zod, `provider-http` |
 
+## Storage, delivery and billing
+
+| Package | Use it to |
+| --- | --- |
+| [`s3-storage`](packages/s3-storage) | Store and stream private S3 objects, sign transfers and verify upload metadata |
+| [`smtp-email`](packages/smtp-email) | Send bounded transactional messages over SMTP |
+| [`invoice-ninja-client`](packages/invoice-ninja-client) | Read Invoice Ninja clients and invoices with exact amounts |
+
 ## Utilities
 
 | Package | Use it to | Depends on |
