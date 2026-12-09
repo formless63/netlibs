@@ -148,6 +148,7 @@
     "packages/victoriametrics-client/test",
     "packages/unraid-client/test",
     "scripts/pack.ts",
+    "scripts/first-publish.ts",
     "scripts/verify-packages.ts",
     "scripts/build-viewer-css.ts",
     "scripts/test.ts",
