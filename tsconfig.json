@@ -12,6 +12,9 @@
       "@formless63/provider-http": [
         "./packages/provider-http/src/index.ts"
       ],
+      "@formless63/provider-http/policy": [
+        "./packages/provider-http/src/policy.ts"
+      ],
       "@formless63/domain-intel": [
         "./packages/domain-intel/src/index.ts"
       ],
@@ -41,6 +44,9 @@
       ],
       "@formless63/recurring-costs": [
         "./packages/recurring-costs/src/index.ts"
+      ],
+      "@formless63/resale-economics": [
+        "./packages/resale-economics/src/index.ts"
       ],
       "@formless63/fax": [
         "./packages/fax/src/index.ts"
@@ -98,11 +104,23 @@
       ],
       "@formless63/invoice-ninja-client": [
         "./packages/invoice-ninja-client/src/index.ts"
+      ],
+      "@formless63/market-research": [
+        "./packages/market-research/src/index.ts"
+      ],
+      "@formless63/product-extract": [
+        "./packages/product-extract/src/index.ts"
+      ],
+      "@formless63/ebay-client": [
+        "./packages/ebay-client/src/index.ts"
       ]
     }
   },
   "include": [
     "packages/invoice-ninja-client/test",
+    "packages/market-research/test",
+    "packages/product-extract/test",
+    "packages/ebay-client/test",
     "packages/smtp-email/test",
     "packages/s3-storage/test",
     "packages/cloudflare-dns/test",
@@ -114,6 +132,7 @@
     "packages/purelymail-client/test",
     "packages/rdap/test",
     "packages/recurring-costs/test",
+    "packages/resale-economics/test",
     "packages/fax/test",
     "packages/forms-pdf/test",
     "packages/ami-asterisk/test",

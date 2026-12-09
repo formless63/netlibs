@@ -1,0 +1,28 @@
+<!doctype html>
+<html><head>
+<title>Malformed</title>
+<link rel="canonical" href="https://elsewhere.example.net/products/stolen">
+<script type="application/ld+json">
+<!--
+{
+  "@context": "https://schema.org",
+  "@type": "Product",
+  "name": "Brass Hinge
+pair",
+  "sku": "BH-2",
+  "gtin13": "4006381333932",
+  "image": ["javascript:alert(1)", "data:image/png;base64,AAAA", "/img/hinge.jpg", "//cdn.example.net/hinge-2.jpg", "http://user:pass@example.net/x.jpg"],
+  "offers": {
+    "@type": "Offer",
+    "price": "-4.00",
+    "priceCurrency": "US$",
+    "availability": "maybe",
+    "url": "vbscript:msgbox(1)",
+  },
+}
+-->
+</script>
+<script type="application/ld+json">{"@type": "Product", "name": "Broken", "offers": </script>
+<script type="application/ld+json">{"__proto__": {"polluted": true}, "@type": "Product", "name": "Prototype Test", "sku": "PT-1", "constructor": {"prototype": {"polluted": true}}}</script>
+<script type="application/ld+json"></script>
+</head><body></body></html>
