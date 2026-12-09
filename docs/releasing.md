@@ -20,13 +20,33 @@ npm is phasing out tokens that bypass two-factor authentication.
 The `@formless63` scope belongs to the npm user `formless63`, which has two-factor authentication on. The
 first Release run after a new package merges fails with a 404 for it; that is expected.
 
-On a machine with this repository at the merged `main`, using npm 12:
+On a machine with this repository at the merged `main`, run this for each new package (or several at once):
+
+```bash
+bun run first-publish <name> [<name>...]     # name is the folder under packages/, e.g. ebay-client
+```
+
+It skips any package that is already on npm, installs and builds once, packs each tarball into
+`artifacts/first-publish/`, logs in once with npm 12, then for each package publishes it, sets the trusted
+publisher, and locks publishing access, in that order. npm runs in your terminal and may ask you to approve in
+the browser or enter a one-time code at each step. It always logs out at the end and prints a table of what
+succeeded. If a step fails, it skips the rest of that package and goes on to the next; the exit code is then
+non-zero. It never reads or stores a token and never writes an `.npmrc`.
+
+Then rerun the failed Release run; it should report nothing to publish. The first version carries no
+provenance; later ones do. New versions can take a few minutes to become visible on the registry.
+
+### By hand
+
+If the script cannot be used, or stopped after the publish step (a rerun skips a package that is on npm), these
+are the same steps:
 
 ```bash
 bun install --frozen-lockfile && bun run build
 mkdir -p artifacts/first-publish
 cp LICENSE packages/<name>/LICENSE
 (cd packages/<name> && bun pm pack --destination ../../artifacts/first-publish)
+rm packages/<name>/LICENSE
 
 npx -y npm@12 login                      # approve in the browser
 npx -y npm@12 publish ./artifacts/first-publish/formless63-<name>-<version>.tgz --access public
@@ -34,6 +54,3 @@ npx -y npm@12 trust github @formless63/<name> --file release.yml --repo formless
 npx -y npm@12 access set mfa=publish @formless63/<name>   # only after trust, or the next release fails with 403
 npx -y npm@12 logout
 ```
-
-Then rerun the failed Release run; it should report nothing to publish. The first version carries no
-provenance; later ones do. New versions can take a few minutes to become visible on the registry.

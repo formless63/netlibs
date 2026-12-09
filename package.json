@@ -20,6 +20,7 @@
     "fixtures": "bun scripts/make-fixtures.ts",
     "verify:packages": "bun scripts/verify-packages.ts && bun scripts/verify-viewers.ts && bun scripts/verify-editor.ts",
     "pack:all": "bun scripts/pack.ts",
+    "first-publish": "bun scripts/first-publish.ts",
     "ci": "bun run typecheck && bun run test && bun run build:examples && bun run verify:packages"
   },
   "devDependencies": {

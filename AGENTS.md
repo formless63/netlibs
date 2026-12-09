@@ -148,7 +148,7 @@ Read `docs/releasing.md`. In short:
   and every check has passed (`gh pr checks <n>` exits 0); never merge with a failing or pending check.
 - A brand-new package needs one-time setup on npm by the maintainer (`docs/releasing.md`, "A new package"): a
   first publish by hand without any token, then a trusted publisher, then locked publishing access, in that
-  order. Tell the maintainer when a pull request adds a package. Never add an npm token or `NPM_TOKEN` secret.
+  order; `bun run first-publish <name>` does all three. Tell the maintainer when a pull request adds a package. Never add an npm token or `NPM_TOKEN` secret.
   npm limits how fast new packages can be created, and new versions take a couple of minutes to install.
 - Never unpublish, deprecate, or change npm settings yourself.
 
