@@ -270,3 +270,29 @@ to the Inventory API until migrated with `bulkMigrateListing`. A seller who want
 Hub should not have listings created through the Inventory API; pick one path per listing and record it. See the
 [Inventory API overview](https://developer.ebay.com/api-docs/sell/inventory/static/overview.html) and the
 [listing management guide](https://developer.ebay.com/develop/guides/sell/listing-management).
+
+### Qualify a reserved Sandbox seller
+
+Run from the source checkout with Bun. The default invocation prints `skipped` before opening a credential file. Current evidence covers fixtures and eBay’s published schema. The Sandbox GraphQL host follows the general endpoint convention. Support for these operations on a particular Sandbox account and editability in Seller Hub still require observation.
+
+1. Reserve a dedicated US Sandbox seller, a unique synthetic SKU beginning with `QUAL-`, Sandbox policies, and an HTTPS image you have permission to use. Obtain that seller’s fresh authorization-code token with `https://api.ebay.com/oauth/api_scope/sell.listing` using the Sandbox keyset. The same scope covers lookup and validation. Use a private directory (mode 700) outside the checkout. Create an owner-only JSON file (mode 600) there with `environment: "sandbox"`, `reservedTestSeller: true`, `clientId`, `clientSecret`, `token`, and `draft`. Token fields are `accessToken`, `accessTokenExpiresAt` (ISO timestamp), `refreshToken`, `refreshTokenExpiresAt` (ISO timestamp or null), and `scopes` (full URI array). Provide at least five minutes of access-token validity. The runner allows only the Sandbox GraphQL endpoint, including during authentication errors.
+2. Supply the complete `EbayListingCreateInput` draft: a permanent 32-character lowercase hex `idempotencyKey`, `sku`, `title`, `description`, numeric-string `categoryId` and `conditionId`, `aspects` as name/values pairs, `imageUrls`, positive integer `quantity`, decimal-string `price`, `location` with country and postalCode, and `policyIds` with payment, fulfillment and return IDs. Reserve one file, directory, key and SKU for the entire lifecycle. Keep all claim files there after the run.
+3. Point the runner at that file. Validate searches active, scheduled and ended listings for the reserved SKU and submits the draft in VALIDATE mode. Create repeats these preconditions, records a durable exclusive claim and executes once. Use write commands only during an explicitly authorized Sandbox qualification.
+
+```sh
+export EBAY_LISTING_SANDBOX_FILE=/path/to/private/qualification.json
+export EBAY_LISTING_SANDBOX=1
+runner=packages/ebay-client/test/sandbox-qualification.ts
+bun "$runner" validate
+EBAY_LISTING_SANDBOX_WRITE=1 bun "$runner" create
+bun "$runner" observe
+```
+
+4. In that test seller’s Sandbox Seller Hub, locate the reserved SKU. Verify it is editable, save a harmless synthetic title edit and confirm it persists after reopening. The operator can inspect the listing by its ID in the private `.id` file. Record the observed capabilities and statuses only. To end the exact acknowledged listing and confirm its final state, run:
+
+```sh
+EBAY_LISTING_SANDBOX_WRITE=1 bun "$runner" end
+bun "$runner" observe
+```
+
+A lost reply leaves its claim in place. Use `observe` and inspect Seller Hub. An empty or ambiguous search is inconclusive. A unique SKU candidate without an acknowledged create ID requires manual reconciliation with the draft and private seller account before manual cleanup. Keep the claims and original key intact. The runner never repeats a claimed write. Output contains fixed status messages only.
