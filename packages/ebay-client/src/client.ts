@@ -1,4 +1,13 @@
-import { assertHeaderSafe, createRateBudget, ProviderError, type FetchLike, type HttpResult, type RateBudget } from '@formless63/provider-http';
+import {
+  assertHeaderSafe,
+  createRateBudget,
+  ProviderError,
+  type FetchLike,
+  type FetchInit,
+  type FetchResponse,
+  type HttpResult,
+  type RateBudget
+} from '@formless63/provider-http';
 
 import {
   checkItemId,
@@ -68,6 +77,27 @@ import {
   type EbayWatchlistItem,
   type TradingPage
 } from './trading.ts';
+import { z } from 'zod';
+import {
+  createBusinessPolicies,
+  createListingMetadata,
+  EBAY_SCOPE_SELL_ACCOUNT,
+  EBAY_SCOPE_SELL_ACCOUNT_READONLY,
+  EBAY_SCOPE_SELL_INVENTORY,
+  imageForm,
+  imagePath,
+  mediaOrigin,
+  mediaResult,
+  uploadedImage,
+  type EbayListingMetadata,
+  type EbayUploadImage
+} from './listing-resources.ts';
+import {
+  createListingMethods,
+  EBAY_SCOPE_SELL_LISTING,
+  EBAY_SCOPE_SELL_LISTING_READ,
+  type EbayListingMethods
+} from './listings.ts';
 import { createTransport, type Transport } from './transport.ts';
 
 export interface EbayClientOptions {
@@ -82,6 +112,8 @@ export interface EbayClientOptions {
   /** Browse marketplace and Trading site. Default `EBAY_US`. */
   marketplaceId?: string;
   fetch?: FetchLike;
+  /** Multipart image upload fetch. Required if a custom JSON fetch is installed and images are uploaded. */
+  imageFetch?: (url: string, init: Omit<FetchInit, 'body'> & { body: FormData }) => Promise<FetchResponse>;
   /** Per request. Default 20 000. */
   timeoutMs?: number;
   /** Per answer. Default 8 MiB. */
@@ -175,6 +207,10 @@ export interface EbayTradingPageResult<T> {
 }
 
 export interface EbayUserClient {
+  readonly listings: EbayListingMethods;
+  readonly businessPolicies: ReturnType<typeof createBusinessPolicies>;
+  uploadImage(image: EbayUploadImage, options?: RequestOptions): Promise<ReturnType<typeof mediaResult>>;
+  getImage(id: string, options?: RequestOptions): Promise<ReturnType<typeof mediaResult>>;
   /** The token in use now, including any refresh. */
   currentToken(): EbayUserToken;
   /** Refreshes now, whatever the expiry. */
@@ -209,6 +245,7 @@ export interface EbayUserClient {
 }
 
 export interface EbayClient {
+  readonly listingMetadata: EbayListingMetadata;
   readonly environment: EbayEnvironment;
   readonly marketplaceId: string;
   /** The consent URL for a user. Pure: no request. */
@@ -306,13 +343,18 @@ export function createEbayClientWithTransport(options: EbayClientOptions): { cli
   /** The answer body, parsed again unvalidated, for `keepRaw`. Called only after `transport.json` accepted it. */
   const rawBody = (result: HttpResult): unknown => JSON.parse(result.text) as unknown;
 
-  const transport = createTransport({
-    baseUrl: ebayApiOrigin(environment),
+  const sharedTransportOptions = {
     rateBudget: options.rateBudget ?? createRateBudget({ provider: PROVIDER, capacity: 5, refillPerSecond: 1 }),
     ...(options.fetch ? { fetch: options.fetch } : {}),
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     ...(options.maxResponseBytes === undefined ? {} : { maxResponseBytes: options.maxResponseBytes })
+  };
+  const transport = createTransport({ ...sharedTransportOptions, baseUrl: ebayApiOrigin(environment) });
+  const graphql = createTransport({
+    ...sharedTransportOptions,
+    baseUrl: environment === 'sandbox' ? 'https://graphqlapi.sandbox.ebay.com' : 'https://graphqlapi.ebay.com'
   });
+  const media = createTransport({ ...sharedTransportOptions, baseUrl: mediaOrigin(environment) });
   const basicValue = asciiBase64(`${clientId}:${clientSecret}`);
   const basic = `Basic ${basicValue}`;
   transport.addKeysetSecret(clientSecret);
@@ -650,6 +692,74 @@ export function createEbayClientWithTransport(options: EbayClientOptions): { cli
     }
 
     return {
+      businessPolicies: createBusinessPolicies(restGet, transport, marketplaceId, secrets, () => {
+        if (![EBAY_SCOPE_SELL_ACCOUNT, EBAY_SCOPE_SELL_ACCOUNT_READONLY].some((s) => current.scopes.includes(s)))
+          throw invalidInput('eBay Account consent scope is missing');
+      }),
+      async uploadImage(image, o = {}) {
+        if (!current.scopes.includes(EBAY_SCOPE_SELL_INVENTORY)) throw invalidInput('eBay Media consent scope is missing');
+        const form = imageForm(image);
+        if (options.fetch && !options.imageFetch)
+          throw invalidInput('a custom fetch installation needs imageFetch for multipart uploads');
+        const send = options.imageFetch ?? ((url, init) => globalThis.fetch(url, init));
+        // The captured multipart body belongs to exactly one request. Shared HTTP
+        // still supplies admission, deadline, redirect policy and bounded response.
+        const upload = createTransport({
+          ...sharedTransportOptions,
+          baseUrl: mediaOrigin(environment),
+          fetch: (url, init) => send(url, { ...init, body: form })
+        });
+        const result = await upload.send({
+          operation: 'media.upload',
+          method: 'POST',
+          path: '/commerce/media/v1_beta/image/create_image_from_file',
+          headers: { authorization: `Bearer ${await fresh(o.signal)}` },
+          signal: o.signal
+        });
+        return uploadedImage(result, mediaOrigin(environment), transport, secrets());
+      },
+      async getImage(id, o = {}) {
+        if (!current.scopes.includes(EBAY_SCOPE_SELL_INVENTORY)) throw invalidInput('eBay Media consent scope is missing');
+        const path = imagePath(id);
+        const res = await readWithRefresh(
+          (token) =>
+            media.send({ operation: 'media.get', path, headers: { authorization: `Bearer ${token}` }, signal: o.signal }),
+          (r) => r.status === 401,
+          o.signal
+        );
+        return mediaResult(res, 'media.get', id, transport, secrets());
+      },
+      listings: createListingMethods(marketplaceId, async (access, operation, query, variables, signal) => {
+        if (
+          !current.scopes.includes(EBAY_SCOPE_SELL_LISTING) &&
+          !(access === 'read' && current.scopes.includes(EBAY_SCOPE_SELL_LISTING_READ))
+        )
+          throw invalidInput('eBay listing consent scope is missing');
+        const send = (token: string) =>
+          graphql.send({
+            operation,
+            path: '/graphql',
+            method: 'POST',
+            json: { query, variables },
+            headers: { authorization: `Bearer ${token}` },
+            signal
+          });
+        const result =
+          access === 'read' ? await readWithRefresh(send, (r) => r.status === 401, signal) : await send(await fresh(signal));
+        const body = transport.json(
+          result,
+          operation,
+          z.object({ data: z.record(z.string(), z.unknown()).nullish(), errors: z.array(z.unknown()).optional() }),
+          secrets()
+        );
+        if (body.errors?.length || !body.data)
+          throw new EbayError({
+            kind: 'invalid_response',
+            operation,
+            message: 'eBay GraphQL returned errors or incomplete data'
+          });
+        return body.data;
+      }),
       currentToken: () => copy(current),
       refresh: (requestOptions = {}) => refresh(requestOptions.signal),
       getOrders: (query = {}, requestOptions = {}) => ordersPage(query, requestOptions.signal),
@@ -737,6 +847,7 @@ export function createEbayClientWithTransport(options: EbayClientOptions): { cli
   }
 
   const client: EbayClient = {
+    listingMetadata: createListingMetadata(appGet, transport, marketplaceId),
     environment,
     marketplaceId,
     consentUrl: (input) => buildConsentUrl({ environment, clientId, ruName }, input),

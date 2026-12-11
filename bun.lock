@@ -136,7 +136,7 @@
     },
     "packages/ebay-client": {
       "name": "@formless63/ebay-client",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@formless63/provider-http": "workspace:^",
         "zod": "^4.6.0",

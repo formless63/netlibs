@@ -1,7 +1,7 @@
 # @formless63/ebay-client
 
-A read-only client for eBay's APIs: OAuth with tokens the caller stores, Browse search and item lookups, a
-seller's orders and shipments, and a buyer's watch list and won items. Amounts are exact decimal strings with
+A client for eBay's APIs: OAuth with tokens the caller stores, Browse search and item lookups, a
+seller's orders and shipments, and a buyer's watch list and won items, and explicit seller listing operations. Amounts are exact decimal strings with
 their currency. **Experimental:** tested against synthetic fixtures only (see [Verification](#verification)).
 
 ```ts
@@ -239,25 +239,29 @@ This package was extracted from an application's eBay integration and reshaped. 
 - **Marketplace Insights** (sold-item search) is a restricted API that eBay grants case by case. This package does
   not call it and does not claim to acquire sold comparables. Browse reports live listings only; `soldQuantity` on
   an item is units sold from that live listing, not market sales history.
-- Writes of any kind. See below.
+- Inventory offers, variations, relisting, shipment writes and fee or payout accounting.
 
-## Future listing management
+## Seller listing operations
 
-Listing management is not implemented. If it is added, it belongs in this package behind explicit methods, each a
-single request that is never retried automatically (a timed-out write may have happened), with the user client's
-token handling reused. Extension points, by API:
+The single-SKU fixed-price client supports the [GraphQL Listing schema](https://developer.ebay.com/develop/api/spec/listing.graphqls). The caller supplies exact price text in the selected marketplace's currency, a stable SKU and a seller-unique 32-character hexadecimal idempotency key. Create expects verified HTTPS image URLs and existing payment, fulfillment and return policy IDs.
 
-| API | Use | Scope |
-| --- | --- | --- |
-| [Listing](https://developer.ebay.com/develop/api/sell/listing) | GraphQL `createListing` and listing queries (`sellerListings`, `sellerListingSearch`); `updateListing` and `relistListing` refuse Inventory API listings (`LSTNG_INVENTORY_LISTINGS_NOT_EDITABLE`) | `sell.listing`, `sell.listing.read` |
-| [Inventory](https://developer.ebay.com/api-docs/sell/inventory/static/overview.html) | Inventory items, offers, publish, `bulkMigrateListing` | `sell.inventory` |
-| [Trading](https://developer.ebay.com/devzone/xml/docs/reference/ebay/index.html) | `AddFixedPriceItem`, `ReviseFixedPriceItem`, `EndItem` for listings not made with the Inventory API | user token (IAF) |
-| [Taxonomy](https://developer.ebay.com/api-docs/commerce/taxonomy/static/overview.html) | Category suggestions, required aspects | application token |
-| [Metadata](https://developer.ebay.com/api-docs/sell/metadata/static/overview.html) | Marketplace policies (conditions, return rules) per category | application token |
-| [Account](https://developer.ebay.com/api-docs/sell/account/static/overview.html) | Payment, return and fulfillment business policies | `sell.account` |
-| [Media](https://developer.ebay.com/api-docs/commerce/media/static/overview.html) | Image upload for listings | `sell.inventory` |
-| [Fulfillment](https://developer.ebay.com/api-docs/sell/fulfillment/static/overview.html) | `createShippingFulfillment`, `issueRefund` (writes) | `sell.fulfillment` |
-| [Finances](https://developer.ebay.com/api-docs/sell/finances/static/overview.html) | Itemized fees, payouts, transactions | `sell.finances` |
+| Method | Behavior |
+| --- | --- |
+| `seller.listings.validateCreate(draft)` | Sends explicit `VALIDATE`. A validated result contains warnings and fee estimates. |
+| `seller.listings.create(draft)` | Sends one explicit `EXECUTE`. Only an execution-success variant yields a listing ID. |
+| `seller.listings.validateRevision(patch)`, `seller.listings.revise(patch)` | Validates or executes selected title, description, category, condition, images, aspects, or a single SKU’s absolute price and quantity on a known listing ID. Image and aspect arrays replace the full collection. |
+| `seller.listings.end({listingId, reason})` | Ends the specified listing once with the supplied reason. |
+| `seller.listings.get(listingId)` | Reads a seller-owned listing with identity, marketplace, content, images, policies, lifecycle and item price and quantity. An incomplete or partial result fails. |
+| `seller.listings.searchSku(sku, state, nextPage?)` | Reads one exact-SKU page for `active`, `scheduled` or `ended`. Pass its `nextPage` back for the next page. Check all relevant states and inspect the returned identity and effective fields before resolving an uncertain write. |
+
+Validation, creation, revision and ending need `sell.listing`. Reads accept `sell.listing.read` or `sell.listing`. Tokens refresh before a call when needed. Only reads can repeat after an HTTP 401. A timeout, interrupted reply, top-level GraphQL error, unexpected identity or unexpected result type can leave a write's outcome unknown. Persist the intent before sending. Reconcile by ID or SKU before an explicit retry. An empty search page alone cannot prove that a write failed. These operations have fixture and published-schema coverage. Seller Hub interoperability and seller-specific Sandbox availability require separate qualification. [Listing creation guide](https://developer.ebay.com/develop/guides/sell/listing-creation)
+
+### Listing metadata, policies and images
+
+- `client.listingMetadata.defaultTree()`, `.category(treeId, categoryId)`, `.suggestions(treeId, query)`, `.aspects(treeId, categoryId)` and `.conditions(categoryId)` use an application token. Use the tree version when caching category facts. Conditions cover the ordinary marketplace catalog. Restricted seller-specific eligibility requires separate evidence.
+- `seller.businessPolicies('payment' | 'fulfillment' | 'return')` returns IDs, names and category types for the client marketplace. An incomplete result fails. The token needs `sell.account.readonly` or `sell.account`.
+- `seller.uploadImage({bytes, type})` sends one multipart file, validates EPS's Location and returns its ID, HTTPS URL and available expiration and size-variant URL. `seller.getImage(id)` reads the same metadata. Media needs `sell.inventory`. This client accepts JPEG, PNG, WebP and HEIC up to 12 MiB. When injecting a custom fetch for testing, supply `imageFetch` as well to upload bytes. Each upload gets its own FormData.
+- GraphQL and EPS use eBay's service-specific hosts for the configured environment. The shared rate budget, deadlines, redirect refusal and response size limit apply across hosts. [GraphQL request guide](https://developer.ebay.com/develop/guides/sell/using-ebay-graphql-apis) · [Media API](https://developer.ebay.com/develop/api/sell/media_api) · [Account API](https://developer.ebay.com/develop/api/sell/account_api_v1)
 
 **Inventory API listings and Seller Hub.** eBay's Inventory API overview states that listings created with the
 Inventory API cannot currently be edited in Seller Hub or other listing tools; revisions must go through the

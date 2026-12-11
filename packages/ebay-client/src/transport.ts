@@ -37,6 +37,7 @@ export interface SendInput {
   headers?: Record<string, string>;
   /** Sent `application/x-www-form-urlencoded`. */
   form?: Record<string, string>;
+  json?: unknown;
   /** Sent `text/xml`. */
   xml?: string;
   signal?: AbortSignal | undefined;
@@ -169,7 +170,13 @@ export function createTransport(options: TransportOptions): Transport {
         path: input.path,
         headers: { accept: 'application/json', ...input.headers, ...(marker ? { [BODY_HEADER]: marker } : {}) },
         ...(input.query ? { query: input.query } : {}),
-        ...(input.form ? { json: input.form } : input.xml !== undefined ? { json: input.xml } : {}),
+        ...(input.form
+          ? { json: input.form }
+          : input.xml !== undefined
+            ? { json: input.xml }
+            : input.json !== undefined
+              ? { json: input.json }
+              : {}),
         ...(input.signal ? { signal: input.signal } : {})
       });
     },

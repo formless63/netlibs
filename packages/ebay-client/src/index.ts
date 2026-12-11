@@ -78,3 +78,20 @@ export type {
 
 export { EBAY_TRADING_COMPATIBILITY_LEVEL, EBAY_TRADING_SITE_IDS } from './trading.ts';
 export type { EbayPurchase, EbayPurchaseLine, EbayWatchlistItem } from './trading.ts';
+
+export { EBAY_SCOPE_SELL_LISTING, EBAY_SCOPE_SELL_LISTING_READ } from './listings.ts';
+export type {
+  EbayListingMethods,
+  EbayListingCreateInput,
+  EbayListingRevisionInput,
+  EbayListingEndInput,
+  EbayListingOperationResult,
+  EbayObservedListing,
+  EbayListingState
+} from './listings.ts';
+export {
+  EBAY_SCOPE_SELL_ACCOUNT,
+  EBAY_SCOPE_SELL_ACCOUNT_READONLY,
+  EBAY_SCOPE_SELL_INVENTORY
+} from './listing-resources.ts';
+export type { EbayListingMetadata, EbayPolicyKind, EbayUploadImage } from './listing-resources.ts';

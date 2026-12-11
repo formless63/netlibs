@@ -1,7 +1,7 @@
 {
   "name": "@formless63/ebay-client",
-  "version": "0.1.0",
-  "description": "Read-only eBay API client: OAuth with caller-owned tokens, Browse search and items, seller orders, watch list and won items, with exact money.",
+  "version": "0.2.0",
+  "description": "eBay API client for search, orders, OAuth and explicit seller listing management, with exact money.",
   "keywords": [
     "ebay",
     "oauth",
