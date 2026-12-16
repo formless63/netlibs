@@ -1,6 +1,6 @@
 {
   "name": "@formless63/viewer-pdf",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "PDF viewer: native browser rendering with a pdf.js canvas fallback.",
   "keywords": [
     "react",

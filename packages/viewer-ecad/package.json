@@ -1,6 +1,6 @@
 {
   "name": "@formless63/viewer-ecad",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "KiCad and Gerber/Excellon viewers.",
   "keywords": [
     "react",
