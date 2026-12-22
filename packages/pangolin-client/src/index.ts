@@ -16,6 +16,7 @@ import {
   parseDomain,
   parseOrg,
   parseResource,
+  parseRole,
   parseRule,
   parseSite,
   parseTarget,
@@ -23,6 +24,7 @@ import {
   type PangolinDomain,
   type PangolinOrg,
   type PangolinResource,
+  type PangolinRole,
   type PangolinRule,
   type PangolinSite,
   type PangolinTarget
@@ -111,6 +113,29 @@ export interface CreateResourceInput {
   enabled?: boolean;
 }
 
+/**
+ * The fields to change; the others are left alone. At least one is required.
+ * TCP and UDP resources accept only `name`, `niceId`, `enabled` and
+ * `proxyPort`; HTTP resources accept everything but `proxyPort`.
+ */
+export interface UpdateResourceInput {
+  name?: string;
+  niceId?: string;
+  /** Moving a resource needs both: send `domainId` and `subdomain` together. */
+  domainId?: string;
+  /** `null` for the domain's apex. */
+  subdomain?: string | null;
+  ssl?: boolean;
+  enabled?: boolean;
+  blockAccess?: boolean;
+  /** `false` can leave the resource public. */
+  sso?: boolean;
+  emailWhitelistEnabled?: boolean;
+  /** Rules are ignored until this is on. */
+  applyRules?: boolean;
+  proxyPort?: number;
+}
+
 export interface CreateTargetInput {
   siteId: string | number;
   ip: string;
@@ -149,11 +174,20 @@ export interface PangolinClient {
   getResource(resourceId: string, options?: RequestOptions): Promise<PangolinResource | null>;
   listTargets(resourceId: string, options?: RequestOptions): Promise<PangolinTarget[]>;
   listRules(resourceId: string, options?: RequestOptions): Promise<PangolinRule[]>;
+  /** The roles allowed to reach a resource. */
+  listResourceRoles(resourceId: string, options?: RequestOptions): Promise<PangolinRole[]>;
   listDomains(orgId?: string, options?: RequestOptions): Promise<PangolinDomain[]>;
   listDomainDnsRecords(domainId: string, orgId?: string, options?: RequestOptions): Promise<PangolinDnsRecord[]>;
 
   /** Not idempotent: Pangolin has no upsert. Read back before repeating a failed call. */
   createResource(input: CreateResourceInput, orgId?: string, options?: RequestOptions): Promise<PangolinResource>;
+  /** Changes only the fields given. */
+  updateResource(resourceId: string, input: UpdateResourceInput, options?: RequestOptions): Promise<PangolinResource>;
+  /**
+   * Replaces the resource's roles; an empty list removes them. The admin role is
+   * kept by the server, which refuses it in the list.
+   */
+  setResourceRoles(resourceId: string, roleIds: ReadonlyArray<string | number>, options?: RequestOptions): Promise<void>;
   /** Not idempotent. */
   createTarget(resourceId: string, input: CreateTargetInput, options?: RequestOptions): Promise<PangolinTarget>;
   /** Not idempotent. */
@@ -201,6 +235,19 @@ export const PANGOLIN_MAX_LIST_PAGES = 50;
 const PAGE_SIZE = PANGOLIN_LIST_PAGE_SIZE;
 const MAX_PAGES = PANGOLIN_MAX_LIST_PAGES;
 const segment = encodeURIComponent;
+const UPDATE_RESOURCE_FIELDS = [
+  'name',
+  'niceId',
+  'domainId',
+  'subdomain',
+  'ssl',
+  'enabled',
+  'blockAccess',
+  'sso',
+  'emailWhitelistEnabled',
+  'applyRules',
+  'proxyPort'
+] as const satisfies ReadonlyArray<keyof UpdateResourceInput>;
 
 /**
  * A client for the Pangolin Integration API. Note the API's inverted verbs:
@@ -392,6 +439,21 @@ export function createPangolinClient(options: PangolinOptions): PangolinClient {
     return value;
   }
 
+  function updateResourceBody(input: UpdateResourceInput): Record<string, unknown> {
+    if ((input.domainId === undefined) !== (input.subdomain === undefined)) {
+      // The server only rebuilds the full domain from the two together.
+      throw new PangolinError({ kind: 'invalid_input', message: 'domainId and subdomain must be sent together' });
+    }
+    const body: Record<string, unknown> = {};
+    for (const field of UPDATE_RESOURCE_FIELDS) {
+      if (input[field] !== undefined) body[field] = input[field];
+    }
+    if (Object.keys(body).length === 0) {
+      throw new PangolinError({ kind: 'invalid_input', message: 'a resource update needs at least one field' });
+    }
+    return body;
+  }
+
   const ruleBody = ({ action, match, value, priority, enabled }: RuleInput): Record<string, unknown> => ({
     action,
     match,
@@ -475,6 +537,33 @@ export function createPangolinClient(options: PangolinOptions): PangolinClient {
         parseResource,
         request_
       ),
+
+    updateResource: async (resourceId, input, request_ = {}) => {
+      const body = updateResourceBody(input);
+      return write('resources.update', 'POST', `/resource/${segment(resourceId)}`, body, parseResource, request_);
+    },
+
+    async listResourceRoles(resourceId, request_ = {}) {
+      const operation = 'resources.roles.list';
+      // Not paged.
+      const data = await request(operation, `/resource/${segment(resourceId)}/roles`, request_);
+      return readRows(listItems(data, 'roles', operation), parseRole, operation);
+    },
+
+    async setResourceRoles(resourceId, roleIds, request_ = {}) {
+      const ids = roleIds.map((roleId) => {
+        const id = /^\d+$/.test(String(roleId)) ? Number(roleId) : 0;
+        if (!Number.isSafeInteger(id) || id <= 0) {
+          throw new PangolinError({ kind: 'invalid_input', message: 'role ids must be positive integers' });
+        }
+        return id;
+      });
+      await request('resources.roles.set', `/resource/${segment(resourceId)}/roles`, {
+        method: 'POST',
+        json: { roleIds: ids },
+        ...request_
+      });
+    },
 
     createTarget: (resourceId, input, request_ = {}) =>
       write(

@@ -76,6 +76,15 @@ export interface PangolinRule {
   enabled: boolean;
 }
 
+/** A role allowed to reach a resource. */
+export interface PangolinRole {
+  roleId: number | null;
+  name: string | null;
+  description: string | null;
+  /** The organization's built-in admin role, which the server manages itself. */
+  isAdmin: boolean;
+}
+
 export interface PangolinDomain {
   domainId: string | null;
   orgId: string | null;
@@ -174,6 +183,13 @@ const ruleSchema = z.object({
   value: z.string().optional(),
   priority: z.number().optional(),
   enabled: looseBoolean.optional(),
+});
+
+const roleSchema = z.object({
+  roleId: z.union([z.number(), z.string()]).optional(),
+  name: z.string().optional(),
+  description: z.string().nullable().optional(),
+  isAdmin: looseBoolean.nullable().optional(),
 });
 
 const domainSchema = z.object({
@@ -299,6 +315,18 @@ export function parseRule(raw: unknown): PangolinRule | null {
     value: v.value ?? null,
     priority: v.priority ?? null,
     enabled: v.enabled ?? false,
+  };
+}
+
+export function parseRole(raw: unknown): PangolinRole | null {
+  const parsed = roleSchema.safeParse(raw);
+  if (!parsed.success) return null;
+  const v = parsed.data;
+  return {
+    roleId: toNumberOrNull(v.roleId),
+    name: v.name ?? null,
+    description: v.description ?? null,
+    isAdmin: v.isAdmin ?? false,
   };
 }
 
