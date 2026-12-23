@@ -328,7 +328,7 @@
     },
     "packages/provider-http": {
       "name": "@formless63/provider-http",
-      "version": "0.2.1",
+      "version": "0.2.2",
     },
     "packages/purelymail-client": {
       "name": "@formless63/purelymail-client",
@@ -358,7 +358,7 @@
     },
     "packages/registrar-namecheap": {
       "name": "@formless63/registrar-namecheap",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@formless63/domain-intel": "workspace:^",
         "@formless63/provider-http": "workspace:^",
