@@ -43,6 +43,16 @@ function setup(answers: Record<string, () => Response> = {}, extra: Partial<Http
 
 const redirect = (location: string, status = 302) => () => new Response('moved', { status, headers: { location } });
 
+/** A one-chunk stream. Not `new Blob().stream()`: other test files replace the global `Blob` with a DOM one. */
+function streamOf(text: string): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(text));
+      controller.close();
+    }
+  });
+}
+
 /** The rejection, after checking that nothing sensitive is on it. */
 async function refused(promise: Promise<unknown>): Promise<ProviderError> {
   const error = await promise.then(
@@ -183,7 +193,7 @@ describe('guarded redirects', () => {
       send(308, 'https://files.example.net/'),
       send(301, '/v2'),
       send(302, '/v2'),
-      send(307, '/v2', new Blob(['x']).stream())
+      send(307, '/v2', streamOf('x'))
     ]) {
       expect((await refused(attempt.result)).detail).toEqual({ refused: 'write' });
       expect(attempt.calls).toHaveLength(1);
@@ -336,7 +346,7 @@ describe('raw bodies', () => {
 
   it('sends a stream with duplex half, once', async () => {
     const { http, calls } = setup({}, {});
-    const body = new Blob(['streamed']).stream();
+    const body = streamOf('streamed');
     await http.request({ operation: 'x', method: 'POST', body, contentType: 'application/octet-stream' });
     expect(calls[0]!.init).toMatchObject({ duplex: 'half', headers: { 'content-type': 'application/octet-stream' } });
     expect(calls[0]!.init.body).toBe(body);
@@ -346,7 +356,7 @@ describe('raw bodies', () => {
 
   it('refuses what it cannot send, before sending', async () => {
     const { http, calls } = setup();
-    const locked = new Blob(['x']).stream();
+    const locked = streamOf('x');
     locked.getReader();
     for (const request of [
       { method: 'POST', body: 'no type' },
@@ -376,7 +386,7 @@ describe('raw bodies', () => {
     });
     const http = createHttpClient({ provider: 'Acme', baseUrl: `http://127.0.0.1:${server.port}`, allowLoopbackHttp: true, redirects: {} });
     await http.request({ operation: 'x', method: 'POST', path: '/from', body: 'raw', contentType: 'text/xml' });
-    await http.request({ operation: 'x', method: 'PUT', path: '/up', body: new Blob(['streamed']).stream(), contentType: 'image/png' });
+    await http.request({ operation: 'x', method: 'PUT', path: '/up', body: streamOf('streamed'), contentType: 'image/png' });
     expect(seen).toEqual([['/to', 'text/xml', 'raw'], ['/up', 'image/png', 'streamed']]);
   });
 });
