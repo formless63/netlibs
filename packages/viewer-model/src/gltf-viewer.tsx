@@ -48,7 +48,12 @@ export function configureGltf(next: GltfConfig): void {
 
 async function loadEngine(): Promise<void> {
   // Registers the custom element at evaluation, so it must never run on the server.
-  const { ModelViewerElement: element } = await import('@google/model-viewer');
+  // The dist build carries the three.js it was built with. The package's `lib` entry
+  // imports `three` instead, and its gain map dependency can resolve to the app's version.
+  // A second registration throws, so an element the app registered itself is reused.
+  const element =
+    customElements.get('model-viewer') ??
+    (await import('@google/model-viewer/dist/model-viewer.js')).ModelViewerElement;
   const statics = element as unknown as Record<string, unknown>;
   for (const [key, value] of Object.entries(config)) {
     if (value !== undefined) statics[key] = value;
