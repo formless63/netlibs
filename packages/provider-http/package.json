@@ -1,7 +1,7 @@
 {
   "name": "@formless63/provider-http",
-  "version": "0.2.1",
-  "description": "Safe HTTP plumbing for API clients: URL guards, bounded reads, sanitized errors, rate budgets, request pacing and response policy.",
+  "version": "0.2.2",
+  "description": "Safe HTTP plumbing for API clients: URL and DNS guards, guarded redirects, bounded reads, sanitized errors, rate budgets, request pacing and response policy.",
   "keywords": [
     "http",
     "fetch",
@@ -38,6 +38,14 @@
     "./policy": {
       "types": "./dist/policy.d.ts",
       "default": "./dist/policy.js"
+    },
+    "./node": {
+      "types": "./dist/node.d.ts",
+      "default": "./dist/node.js"
+    },
+    "./xml": {
+      "types": "./dist/xml.d.ts",
+      "default": "./dist/xml.js"
     },
     "./package.json": "./package.json"
   },

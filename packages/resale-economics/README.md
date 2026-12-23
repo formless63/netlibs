@@ -2,7 +2,7 @@
 
 Exact arithmetic for buying and reselling goods: landed cost and cost allocation for a purchase, fees from
 rules you supply, expected profit with break-even and target prices, scenarios and comparisons, and realized
-profit after refunds and returns. Pure TypeScript, no dependencies, runs in a browser.
+profit after refunds and returns. Pure TypeScript, no third-party dependencies, runs in a browser.
 
 It calculates economics, not market values. Prices and values come from you (or from a research tool); fee
 schedules come from you as rules. Nothing here knows any platform's fees, fetches anything or converts currency.
@@ -13,8 +13,9 @@ npm install @formless63/resale-economics
 
 ## Conventions
 
-- **Money** is a plain decimal string (`"39.99"`, `"-12.00"`) in and out, and `bigint` inside. Numbers,
-  exponents (`"1e3"`), separators and strings over 64 characters are refused.
+- **Money** is a plain decimal string (`"39.99"`, `"-12.00"`) in and out, and `bigint` inside
+  (`@formless63/exact-decimal`). Numbers, exponents (`"1e3"`), separators and strings over 64 characters are
+  refused.
 - **Every call states its currency and rounding**: `currency: { code: 'USD', exponent: 2 }` (exponent 0 to 4,
   so `JPY` 0 and `KWD` 3 work) and `rounding` (`half-up` = half away from zero, `half-even`, `half-down`,
   `up`, `down`, `ceiling`, `floor`). An amount with more decimals than the currency is refused, not rounded.

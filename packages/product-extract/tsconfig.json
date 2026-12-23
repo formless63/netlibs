@@ -9,5 +9,9 @@
   "include": [
     "src"
   ],
-  "references": []
+  "references": [
+    {
+      "path": "../exact-decimal"
+    }
+  ]
 }

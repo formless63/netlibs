@@ -1,37 +1,24 @@
 /**
- * Internal exact-decimal helpers. Not exported from the package: amounts leave this package as
- * strings, and arithmetic on them belongs to the caller.
+ * This package's decimal rules on top of `@formless63/exact-decimal`, plus reading amounts and
+ * currencies from display text. Internal: amounts leave this package as strings, and arithmetic on
+ * them belongs to the caller.
  */
+import {
+  CURRENCY_CODE_PATTERN,
+  compareDecimals as compareExact,
+  decimalFromMinorUnits as fromMinorUnits,
+  decimalFromNumberText as fromNumberText,
+  decimalGrammar,
+  type Decimal,
+} from '@formless63/exact-decimal';
 
 const PLAIN = /^\d+(?:\.\d+)?$/;
 const MAX_DIGITS = 30;
-
-/** Removes leading zeros from the integer part; keeps the fraction exactly as written. */
-function tidy(integer: string, fraction: string): string | null {
-  const int = integer.replace(/^0+(?=\d)/, '');
-  if (int.length + fraction.length > MAX_DIGITS) return null;
-  return fraction ? `${int}.${fraction}` : int;
-}
+/** An amount this package keeps: `MAX_DIGITS` digits and a point. */
+const AMOUNT = decimalGrammar({ leadingZeros: true, maxIntegerDigits: MAX_DIGITS + 1, maxFractionDigits: MAX_DIGITS, maxLength: MAX_DIGITS + 1 });
 
 /** "12.50", "12", "1.25e2" → exact non-negative decimal text, or null. */
-export function decimalFromNumberText(value: string): string | null {
-  const m = /^(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(value.trim());
-  if (!m) return null;
-  let integer = m[1]!;
-  let fraction = m[2] ?? '';
-  const exponent = m[3] === undefined ? 0 : Number(m[3]);
-  if (!Number.isSafeInteger(exponent) || Math.abs(exponent) > MAX_DIGITS) return null;
-  if (exponent > 0) {
-    const digits = integer + fraction.padEnd(exponent, '0');
-    integer = digits.slice(0, integer.length + exponent);
-    fraction = digits.slice(integer.length);
-  } else if (exponent < 0) {
-    const padded = integer.padStart(-exponent + 1, '0');
-    fraction = padded.slice(padded.length + exponent) + fraction;
-    integer = padded.slice(0, padded.length + exponent);
-  }
-  return tidy(integer, fraction);
-}
+export const decimalFromNumberText = (value: string): string | null => fromNumberText(value, { maxDigits: MAX_DIGITS });
 
 export interface PriceTextOptions {
   /** The decimal separator, when the caller knows it. */
@@ -99,35 +86,28 @@ export function decimalFromPriceText(input: string, options: PriceTextOptions = 
     integer = groups.join('');
   }
   if (!/^\d+$/.test(integer)) return null;
-  return tidy(integer, fraction);
+  return decimalFromNumberText(fraction ? `${integer}.${fraction}` : integer);
 }
 
 /** "1250" with 2 digits → "12.50". Accepts only non-negative integers. */
 export function decimalFromMinorUnits(value: string, digits: number): string | null {
-  if (!/^\d+$/.test(value) || !Number.isInteger(digits) || digits < 0 || digits > 6) return null;
-  if (digits === 0) return tidy(value, '');
-  const padded = value.padStart(digits + 1, '0');
-  return tidy(padded.slice(0, padded.length - digits), padded.slice(padded.length - digits));
+  if (!Number.isInteger(digits) || digits < 0 || digits > 6) return null;
+  return fromMinorUnits(value, digits, { maxDigits: MAX_DIGITS });
 }
 
-/** Compares two exact non-negative decimals: -1, 0 or 1. */
-export function compareDecimals(a: string, b: string): number {
-  const [ai, af = ''] = a.split('.') as [string, string?];
-  const [bi, bf = ''] = b.split('.') as [string, string?];
-  const ain = ai.replace(/^0+(?=\d)/, '');
-  const bin = bi.replace(/^0+(?=\d)/, '');
-  if (ain.length !== bin.length) return ain.length < bin.length ? -1 : 1;
-  if (ain !== bin) return ain < bin ? -1 : 1;
-  const width = Math.max(af.length, bf.length);
-  const x = af.padEnd(width, '0');
-  const y = bf.padEnd(width, '0');
-  return x === y ? 0 : x < y ? -1 : 1;
+function parse(value: string): Decimal {
+  const parsed = AMOUNT.parse(value);
+  if (parsed === null) throw new RangeError('not an exact non-negative decimal');
+  return parsed;
 }
+
+/** Compares two exact non-negative decimals that passed `isDecimal`: -1, 0 or 1. */
+export const compareDecimals = (a: string, b: string): number => compareExact(parse(a), parse(b));
 
 /** True when two decimals have the same value ("12.5" and "12.50"). */
 export const sameDecimal = (a: string, b: string): boolean => compareDecimals(a, b) === 0;
 
-export const isDecimal = (value: string): boolean => PLAIN.test(value) && value.length <= MAX_DIGITS + 1;
+export const isDecimal = (value: string): boolean => AMOUNT.parse(value) !== null;
 
 let known: Set<string> | null = null;
 const digitsCache = new Map<string, number | null>();
@@ -142,7 +122,7 @@ function knownCurrencies(): Set<string> {
 export function currencyCode(value: string | null | undefined): string | null {
   if (!value) return null;
   const code = value.trim().toUpperCase();
-  return /^[A-Z]{3}$/.test(code) && knownCurrencies().has(code) ? code : null;
+  return CURRENCY_CODE_PATTERN.test(code) && knownCurrencies().has(code) ? code : null;
 }
 
 /** Minor-unit digits of a currency (USD 2, JPY 0, KWD 3), or null when unknown. */

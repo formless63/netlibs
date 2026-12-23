@@ -1,7 +1,8 @@
+import { CURRENCY_CODE_PATTERN, formatUnits } from '@formless63/exact-decimal';
 import { z } from 'zod';
 
 import { DECIMAL, absDecimal, divideExact, scaleOf, sumDecimals } from './decimal.ts';
-import { attribute, type XmlElement } from './xml.ts';
+import { attribute, type XmlElement } from '@formless63/provider-http/xml';
 
 /** An amount exactly as eBay reported it: a decimal string, never a float, and its ISO 4217 currency. */
 export interface EbayAmount {
@@ -17,14 +18,12 @@ export interface EbayMoney extends EbayAmount {
   convertedFrom: EbayAmount | null;
 }
 
-const CURRENCY = /^[A-Z]{3}$/;
-
 /** REST `Amount` / `ConvertedAmount`. A value that is not a decimal string fails the schema. */
 export const amountSchema = z.object({
   value: z.string().regex(DECIMAL),
-  currency: z.string().regex(CURRENCY),
+  currency: z.string().regex(CURRENCY_CODE_PATTERN),
   convertedFromValue: z.string().regex(DECIMAL).optional(),
-  convertedFromCurrency: z.string().regex(CURRENCY).optional()
+  convertedFromCurrency: z.string().regex(CURRENCY_CODE_PATTERN).optional()
 });
 
 export type RawAmount = z.infer<typeof amountSchema>;
@@ -46,7 +45,7 @@ export function xmlMoney(element: XmlElement | null): EbayMoney | null | undefin
   if (!element) return null;
   const value = element.text.trim();
   const currency = attribute(element, 'currencyID');
-  if (!DECIMAL.test(value) || currency === null || !CURRENCY.test(currency)) return undefined;
+  if (!DECIMAL.test(value) || currency === null || !CURRENCY_CODE_PATTERN.test(currency)) return undefined;
   return { value, currency, convertedFrom: null };
 }
 
@@ -64,12 +63,11 @@ export function sumAmounts(amounts: readonly EbayAmount[], magnitudes = false): 
 /** Exact `amount / quantity`, or null when it does not terminate. */
 export function divideAmount(amount: EbayAmount, quantity: number): EbayAmount | null {
   if (!Number.isSafeInteger(quantity) || quantity <= 0) return null;
-  const value = divideExact(amount.value, String(quantity));
+  const value = divideExact(amount.value, BigInt(quantity));
   return value === null ? null : { value, currency: amount.currency };
 }
 
 /** A zero in the given currency, at the scale of a sibling amount. */
 export function zeroLike(amount: EbayAmount): EbayAmount {
-  const scale = scaleOf(amount.value);
-  return { value: scale === 0 ? '0' : `0.${'0'.repeat(scale)}`, currency: amount.currency };
+  return { value: formatUnits(0n, scaleOf(amount.value)), currency: amount.currency };
 }

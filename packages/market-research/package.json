@@ -1,6 +1,6 @@
 {
   "name": "@formless63/market-research",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Versioned research packets and results, evidence, comparable prices and exact summaries for market research by people or agents.",
   "keywords": [
     "market-research",
@@ -40,6 +40,7 @@
     "access": "public"
   },
   "dependencies": {
+    "@formless63/exact-decimal": "workspace:^",
     "zod": "^4.6.0"
   }
 }

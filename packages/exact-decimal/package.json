@@ -1,0 +1,42 @@
+{
+  "name": "@formless63/exact-decimal",
+  "version": "0.1.0",
+  "description": "Exact decimal strings and bigint minor units: bounded parsing, explicit rounding, and quotients that say whether they are exact.",
+  "keywords": [
+    "decimal",
+    "money",
+    "bigint",
+    "minor-units",
+    "rounding"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/formless63/netlibs.git",
+    "directory": "packages/exact-decimal"
+  },
+  "homepage": "https://github.com/formless63/netlibs/tree/main/packages/exact-decimal#readme",
+  "bugs": {
+    "url": "https://github.com/formless63/netlibs/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

@@ -136,8 +136,9 @@
     },
     "packages/ebay-client": {
       "name": "@formless63/ebay-client",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
+        "@formless63/exact-decimal": "workspace:^",
         "@formless63/provider-http": "workspace:^",
         "zod": "^4.6.0",
       },
@@ -180,7 +181,7 @@
     },
     "packages/editor-react": {
       "name": "@formless63/editor-react",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "dependencies": {
         "@codemirror/commands": "6.11.1",
         "@codemirror/lang-markdown": "6.5.2",
@@ -228,6 +229,10 @@
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
       },
+    },
+    "packages/exact-decimal": {
+      "name": "@formless63/exact-decimal",
+      "version": "0.1.0",
     },
     "packages/fax": {
       "name": "@formless63/fax",
@@ -277,8 +282,9 @@
     },
     "packages/market-research": {
       "name": "@formless63/market-research",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
+        "@formless63/exact-decimal": "workspace:^",
         "zod": "^4.6.0",
       },
     },
@@ -286,9 +292,25 @@
       "name": "@formless63/messy-table",
       "version": "0.1.0",
     },
+    "packages/ntfy-sender": {
+      "name": "@formless63/ntfy-sender",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
+    "packages/openpost-client": {
+      "name": "@formless63/openpost-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
     "packages/pangolin-client": {
       "name": "@formless63/pangolin-client",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@formless63/provider-http": "workspace:^",
         "zod": "^4.6.0",
@@ -296,8 +318,9 @@
     },
     "packages/product-extract": {
       "name": "@formless63/product-extract",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
+        "@formless63/exact-decimal": "workspace:^",
         "css-select": "7.0.0",
         "domhandler": "6.0.1",
         "htmlparser2": "12.0.0",
@@ -305,7 +328,7 @@
     },
     "packages/provider-http": {
       "name": "@formless63/provider-http",
-      "version": "0.2.0",
+      "version": "0.2.2",
     },
     "packages/purelymail-client": {
       "name": "@formless63/purelymail-client",
@@ -335,7 +358,7 @@
     },
     "packages/registrar-namecheap": {
       "name": "@formless63/registrar-namecheap",
-      "version": "0.1.1",
+      "version": "0.1.2",
       "dependencies": {
         "@formless63/domain-intel": "workspace:^",
         "@formless63/provider-http": "workspace:^",
@@ -355,7 +378,10 @@
     },
     "packages/resale-economics": {
       "name": "@formless63/resale-economics",
-      "version": "0.1.0",
+      "version": "0.1.1",
+      "dependencies": {
+        "@formless63/exact-decimal": "workspace:^",
+      },
     },
     "packages/s3-storage": {
       "name": "@formless63/s3-storage",
@@ -409,14 +435,14 @@
     },
     "packages/viewer-core": {
       "name": "@formless63/viewer-core",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "peerDependencies": {
         "react": "^19.0.0",
       },
     },
     "packages/viewer-ecad": {
       "name": "@formless63/viewer-ecad",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@formless63/viewer-core": "workspace:*",
         "@tracespace/identify-layers": "5.0.0-alpha.0",
@@ -431,7 +457,7 @@
     },
     "packages/viewer-lbx": {
       "name": "@formless63/viewer-lbx",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@formless63/viewer-core": "workspace:*",
         "bil-lbx": "0.3.1",
@@ -444,7 +470,7 @@
     },
     "packages/viewer-markdown": {
       "name": "@formless63/viewer-markdown",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@formless63/viewer-core": "workspace:*",
         "highlight.js": "^11.12.0",
@@ -462,7 +488,7 @@
     },
     "packages/viewer-media": {
       "name": "@formless63/viewer-media",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@formless63/viewer-core": "workspace:*",
       },
@@ -472,12 +498,12 @@
     },
     "packages/viewer-model": {
       "name": "@formless63/viewer-model",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@formless63/viewer-core": "workspace:*",
         "@google/model-viewer": "4.4.0",
         "online-3d-viewer": "0.18.0",
-        "three": "0.187.0",
+        "three": "^0.183.0",
       },
       "peerDependencies": {
         "react": "^19.0.0",
@@ -485,7 +511,7 @@
     },
     "packages/viewer-pdf": {
       "name": "@formless63/viewer-pdf",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "bin": {
         "viewer-pdf-assets": "./bin/pdf-assets.mjs",
       },
@@ -499,7 +525,7 @@
     },
     "packages/viewers": {
       "name": "@formless63/viewers",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@formless63/viewer-core": "workspace:*",
         "@formless63/viewer-ecad": "workspace:*",
@@ -665,6 +691,8 @@
 
     "@formless63/editor-renderer": ["@formless63/editor-renderer@workspace:packages/editor-renderer"],
 
+    "@formless63/exact-decimal": ["@formless63/exact-decimal@workspace:packages/exact-decimal"],
+
     "@formless63/fax": ["@formless63/fax@workspace:packages/fax"],
 
     "@formless63/fax-asterisk": ["@formless63/fax-asterisk@workspace:packages/fax-asterisk"],
@@ -682,6 +710,10 @@
     "@formless63/market-research": ["@formless63/market-research@workspace:packages/market-research"],
 
     "@formless63/messy-table": ["@formless63/messy-table@workspace:packages/messy-table"],
+
+    "@formless63/ntfy-sender": ["@formless63/ntfy-sender@workspace:packages/ntfy-sender"],
+
+    "@formless63/openpost-client": ["@formless63/openpost-client@workspace:packages/openpost-client"],
 
     "@formless63/pangolin-client": ["@formless63/pangolin-client@workspace:packages/pangolin-client"],
 
@@ -1991,7 +2023,7 @@
 
     "tapable": ["tapable@2.3.4", "", {}, "sha512-NHFiWnAbMJxNNpBwiO7jJVGDuqMxT9/oV8v57RR+fgBQShkJil5inGD8/xWy0hjLyHQyX1tu27QANhlz3KBqCg=="],
 
-    "three": ["three@0.187.0", "", {}, "sha512-Qiu7R+Cmh8CstZsY1uJOSWnVlfo7ZtNLV7mF8Jltk3LB3AtDu9cRZlcnRKkAk8Y4z6KKw35z7Y7Urd7jWY8etA=="],
+    "three": ["three@0.183.2", "", {}, "sha512-di3BsL2FEQ1PA7Hcvn4fyJOlxRRgFYBpMTcyOgkwJIaDOdJMebEFPA+t98EvjuljDx4hNulAGwF6KIjtwI5jgQ=="],
 
     "tinybench": ["tinybench@6.2.5", "", {}, "sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA=="],
 

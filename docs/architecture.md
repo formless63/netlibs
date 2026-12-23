@@ -4,16 +4,20 @@
 
 A package exists when someone could want it without the others.
 
-- **Pure logic is separate from I/O.** `domain-intel` and `dns-plan` have no dependencies and never touch the
-  network, so a browser or a different client can use them.
+- **Pure logic is separate from I/O.** `domain-intel`, `dns-plan` and `exact-decimal` have no dependencies and
+  never touch the network, so a browser or a different client can use them.
 - **Contracts are separate from adapters.** `registrar` and the `DnsProvider` interface carry no provider code.
   A new provider is a new package that changes nothing else.
 - **One package per provider.** A Namecheap change cannot break a Spaceship user.
-- **`provider-http` is the only shared runtime code.** It holds the rules that must not drift between
-  clients: redirects, size limits, redaction, the error vocabulary, the rate budget. `ProviderError` is one
-  class, so `instanceof` works across packages.
+- **`provider-http` is the one shared HTTP layer.** It holds the rules that must not
+  drift between them: redirects, host guards, size limits, redaction, the error vocabulary, the rate budget.
+  `ProviderError` is one class, so `instanceof` works across packages. Request pacing (`/policy`), the XML
+  reader (`/xml`) and the system DNS resolver (`/node`) are separate entries; only `/node` imports a Node module.
+- **Shared exact decimal arithmetic lives in `exact-decimal`.** The research packages and `ebay-client` build on
+  it, each with its own grammar and rounding.
 
 Dependencies point one way: provider → contract/pure → nothing, and provider → `provider-http` → nothing.
+Likewise, research packages → `exact-decimal` → nothing, and clients → `provider-http` → nothing.
 `zod` (MIT) is the domain packages' only third-party dependency. Official SDKs were not adopted: they would put large generated
 types on the public surface to save one header and an envelope.
 

@@ -11,6 +11,9 @@
   ],
   "references": [
     {
+      "path": "../exact-decimal"
+    },
+    {
       "path": "../provider-http"
     }
   ]

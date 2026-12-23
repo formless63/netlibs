@@ -1,4 +1,4 @@
-/** The local XML reader: structure, entities, and the refusals that keep it safe. */
+/** The XML reader: structure, entities, and the refusals that keep it safe. */
 import { describe, expect, it } from "bun:test";
 import {
   XmlParseError,
@@ -47,6 +47,11 @@ describe("parseXml", () => {
 
   it("refuses unknown, unterminated and invalid entities", () => {
     expect(() => parseXml("<a>&x;</a>")).toThrow(/unknown entity/);
+    // Names every object inherits are not entities either.
+    for (const name of ["constructor", "toString", "__proto__"]) {
+      expect(() => parseXml(`<a>&${name};</a>`), name).toThrow(/unknown entity/);
+      expect(() => parseXml(`<a t="&${name};"/>`), name).toThrow(/unknown entity/);
+    }
     expect(() => parseXml("<a>fish & chips</a>")).toThrow(/unterminated entity/);
     expect(() => parseXml("<a>&#0;</a>")).toThrow(/invalid character/);
     expect(() => decodeEntities("&#xD800;")).toThrow(XmlParseError);

@@ -11,7 +11,7 @@ import {
 import type { Registrar, RegistrarDomain, RequestOptions } from '@formless63/registrar';
 import { z } from 'zod';
 
-import { attribute, childElement, childElements, parseXml, XmlParseError, type XmlElement } from './xml.ts';
+import { attribute, childElement, childElements, parseXml, XmlParseError, type XmlElement } from '@formless63/provider-http/xml';
 
 export const NAMECHEAP_API_URL = 'https://api.namecheap.com/xml.response';
 export const NAMECHEAP_SANDBOX_API_URL = 'https://api.sandbox.namecheap.com/xml.response';

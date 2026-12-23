@@ -1,6 +1,6 @@
 import { EbayError, invalidInput, invalidResponse } from './errors.ts';
 import { sumAmounts, xmlMoney, type EbayAmount, type EbayMoney } from './money.ts';
-import { childElement, childElements, parseXml, XmlParseError, type XmlElement } from './xml.ts';
+import { childElement, childElements, parseXml, XmlParseError, type XmlElement } from '@formless63/provider-http/xml';
 
 /** The Trading API schema version this client speaks. */
 export const EBAY_TRADING_COMPATIBILITY_LEVEL = '1489';

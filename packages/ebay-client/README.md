@@ -112,7 +112,7 @@ an order is harmless; missing one is not). eBay's date range is inclusive, so th
 
 Amounts are `EbayMoney`: `{ value, currency, convertedFrom }`, `value` being the decimal string eBay sent (`"0.10"`
 stays `"0.10"`), never a float. A number where eBay documents a string fails validation. `convertedFrom` keeps the
-pre-conversion amount when eBay converted it.
+pre-conversion amount when eBay converted it. Sums and quotients use `@formless63/exact-decimal`.
 
 The three kinds of price stay apart:
 
@@ -191,7 +191,7 @@ The code this package was extracted from used a general eBay SDK for transport. 
 - What is used is small: three OAuth grants (one form POST), five REST GETs and one Trading XML call.
 
 provider-http supplies the timeout, size limit, redirect refusal, sanitized errors and rate budget. The Trading
-answer is read with a small private XML reader that refuses DOCTYPE and entity declarations.
+answer is read with its XML reader (`@formless63/provider-http/xml`), which refuses DOCTYPE and entity declarations.
 
 ## Verification
 

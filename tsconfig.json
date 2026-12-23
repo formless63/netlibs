@@ -15,6 +15,12 @@
       "@formless63/provider-http/policy": [
         "./packages/provider-http/src/policy.ts"
       ],
+      "@formless63/provider-http/node": [
+        "./packages/provider-http/src/node.ts"
+      ],
+      "@formless63/provider-http/xml": [
+        "./packages/provider-http/src/xml.ts"
+      ],
       "@formless63/domain-intel": [
         "./packages/domain-intel/src/index.ts"
       ],
@@ -44,6 +50,9 @@
       ],
       "@formless63/recurring-costs": [
         "./packages/recurring-costs/src/index.ts"
+      ],
+      "@formless63/exact-decimal": [
+        "./packages/exact-decimal/src/index.ts"
       ],
       "@formless63/resale-economics": [
         "./packages/resale-economics/src/index.ts"
@@ -102,6 +111,12 @@
       "@formless63/smtp-email": [
         "./packages/smtp-email/src/index.ts"
       ],
+      "@formless63/ntfy-sender": [
+        "./packages/ntfy-sender/src/index.ts"
+      ],
+      "@formless63/openpost-client": [
+        "./packages/openpost-client/src/index.ts"
+      ],
       "@formless63/invoice-ninja-client": [
         "./packages/invoice-ninja-client/src/index.ts"
       ],
@@ -122,6 +137,8 @@
     "packages/product-extract/test",
     "packages/ebay-client/test",
     "packages/smtp-email/test",
+    "packages/ntfy-sender/test",
+    "packages/openpost-client/test",
     "packages/s3-storage/test",
     "packages/cloudflare-dns/test",
     "packages/dns-plan/test",
@@ -132,6 +149,7 @@
     "packages/purelymail-client/test",
     "packages/rdap/test",
     "packages/recurring-costs/test",
+    "packages/exact-decimal/test",
     "packages/resale-economics/test",
     "packages/fax/test",
     "packages/forms-pdf/test",

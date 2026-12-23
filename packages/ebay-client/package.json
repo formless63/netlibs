@@ -1,6 +1,6 @@
 {
   "name": "@formless63/ebay-client",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read-only eBay API client: OAuth with caller-owned tokens, Browse search and items, seller orders, watch list and won items, with exact money.",
   "keywords": [
     "ebay",
@@ -38,6 +38,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "@formless63/exact-decimal": "workspace:^",
     "@formless63/provider-http": "workspace:^",
     "zod": "^4.6.0"
   },

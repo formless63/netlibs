@@ -49,8 +49,10 @@ before deciding something is missing.
 
 | You need | Use |
 | --- | --- |
-| An HTTP API client | `provider-http` (`createHttpClient`, `ProviderError`, bounded reads, timeouts, rate budget, `isPrivateHost`, `normalizeBaseUrl`) |
+| An HTTP API client | `provider-http` (`createHttpClient`, `ProviderError`, bounded reads, timeouts, rate budget, guarded `redirects`, `isPrivateHost`, `resolveHost` DNS host guard from `provider-http/node`, raw or stream `body`, `normalizeBaseUrl`) |
 | Request pacing, cooldowns, response classification | `provider-http/policy` (`classifyStatus`, `claimRequest`, `recordResponse`, operator release; pure, caller-owned state) |
+| Reading provider XML | `provider-http/xml` (`parseXml`; bounded, refuses DTDs and custom entities) |
+| Exact decimal money arithmetic | `exact-decimal` (`decimalGrammar`, exact add and compare, named rounding, `bigint` minor units) |
 | DNS records, diffs or change plans | `dns-plan` (`DnsRecord`, `DnsProvider`, `diffRecords`, `planChanges`) |
 | A registrar adapter | `registrar` (contract and `registrar/testing` conformance kit) |
 | Domain name, status or expiry logic | `domain-intel` |

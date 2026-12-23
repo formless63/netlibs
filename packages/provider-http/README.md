@@ -27,13 +27,97 @@ const body = result.json();
 
 `request` resolves for any HTTP status and rejects only without a usable response: `timeout`, `aborted`,
 `unavailable`, `rate_limited` (local budget) or `invalid_response` (a success answer that is too large). An
-error answer that is too large resolves with its status and an empty `text`. Redirects are refused.
+error answer that is too large resolves with its status and an empty `text`. Redirects are refused unless
+you pass `redirects`.
+
+**Changed in 0.2.2:** a `path` that would change the host, such as `.example.net` or `@example.net` after a base
+URL without a path, is refused as `invalid_input` before anything is sent. Earlier versions sent the request,
+with its credentials, to that host.
 
 Also exported: `normalizeBaseUrl`, `isPrivateHost` (address literals outside public unicast, and local names; it does not resolve DNS),
-`isLoopbackHost`,
+`isPublicHost` (resolves the name too), `isLoopbackHost`, `isAddressLiteral`,
 `parseRetryAfter`, `safeProviderText`, `readBounded`, `sleep`.
 
 `retryable` means the request might succeed later. It does not mean repeating a write is safe.
+
+## Redirects
+
+`redirects: { maxRedirects: 5 }` makes the client follow redirects itself, one at a time. Each new address must
+be https (`allowLoopbackHttp` and `allowHttpHost` still apply), without embedded credentials, and on a public
+host; `resolveHost` is applied too when given. A private host is accepted only while redirects stay on an
+origin the request already reached, and a loopback one only when the base URL is itself on loopback with
+`allowLoopbackHttp`.
+
+- **Another origin** (scheme, host or port) gets only `accept`, `accept-language`, `range` and `user-agent`.
+  Every other header is dropped, whether or not it looks like a credential, and does not come back later in
+  the chain. An address that contains one of the client's `secrets` is refused.
+- **Writes are not repeated.** Only GET and HEAD follow every redirect. For other methods, 303 becomes a GET
+  without the body, and 307 or 308 repeats the request on the same origin only, never with a stream body.
+  Anything else is refused.
+- One timeout covers the whole chain, and one rate budget token pays for it.
+- Browsers hide where a redirect goes, so there every redirect is refused (`opaque_redirect`).
+
+A refusal is an error with `detail.refused`: `invalid_url`, `not_https`, `private_host`, `credentials`,
+`write`, `too_many_redirects` or `opaque_redirect`. Its `kind` is `invalid_response` for a redirect, with the
+redirect's status, and `invalid_input` when the request's own address was refused and nothing was sent.
+
+## Checking where a host name points (`/node`)
+
+```ts
+import { resolveHost } from "@formless63/provider-http/node";
+
+const http = createHttpClient({ provider: "Acme", baseUrl: customerUrl, redirects: {}, resolveHost });
+```
+
+With `resolveHost`, each request and each redirect resolves the host name first, and is refused unless every
+IPv4 and IPv6 address is public. That includes the base URL, so leave it out for a server on your own network.
+A name that cannot be resolved is `unavailable`; nothing is sent.
+
+The resolver is something you pass in, so the main entry imports no Node module and still loads in browsers and
+other runtimes. `/node` holds one built on the system resolver. Elsewhere, pass any
+`(hostname, { signal }) => Promise<string[]>` that returns all A and AAAA addresses. `isPublicHost(hostname,
+{ resolveHost })` runs the same check on its own.
+
+**This does not stop DNS rebinding.** The check happens before the connection, and `fetch` resolves the name
+again when it connects. A hostile DNS server can answer with a public address first and a private one next. To
+close that gap, connect only to checked addresses (a `fetch` whose connector uses a checking lookup), or block
+private ranges with an egress policy.
+
+## Base URLs with a query string
+
+`allowBaseUrlQuery: true` accepts a base URL such as `https://api.acme.example/v1?key=...` and sends its
+parameters with every request. A parameter in a request's `query` replaces one of the same name; `null` and
+`undefined` leave it alone. They are not added to redirects. `http.baseUrl` omits them, and values of 8
+characters or more are treated as `secrets`; list a shorter credential in `secrets` yourself. Prefer a header
+where the API accepts one, because URLs end up in logs.
+
+## Uploads and requests to other origins
+
+```ts
+import { openAsBlob } from "node:fs";
+
+await http.request({ operation: "files.put", method: "PUT", path: "/files/1", body: bytes, contentType: "image/png" });
+
+// A presigned URL on another origin: none of the client's headers or base URL parameters are sent.
+await http.request({
+  operation: "files.upload",
+  method: "PUT",
+  url: presignedUrl,
+  body: await openAsBlob("photo.png"),
+  contentType: "image/png"
+});
+```
+
+- `body` is a string, `Uint8Array`, `ArrayBuffer`, `Blob` or `ReadableStream`, sent as is. `contentType`
+  replaces any `content-type` header. A string needs one; bytes and streams may go without.
+- A stream is sent with `duplex: "half"` and without a declared length, which some storage services refuse.
+  A `Blob` has a length, and one from `openAsBlob` is not read into memory.
+- The timeout covers the upload too: give a client that sends large files a larger `timeoutMs`.
+- `url` must be https on a public host, or on the base URL's own origin; the guards, timeout, response limit
+  and rate budget apply as usual. Only the `headers` of that request are sent.
+- Nothing is retried. After a timeout or a dropped connection, a write may have happened.
+- A custom `fetch` for a client that uses `body` should be a `RawFetchLike`. `FetchLike` describes JSON and
+  string bodies only.
 
 ## Request pacing and response policy (`/policy`)
 
@@ -136,3 +220,28 @@ What it does not do, on purpose: wait or retry for you, rotate credentials, addr
 evade challenges, or recover from access denial without an operator. It does not read `robots.txt`: that is
 a crawler's concern (fetching, caching and matching rules per user agent) and belongs in a crawler library.
 Check it, or any other access rule, before `claimRequest`.
+
+## XML (`/xml`)
+
+A small XML reader for API answers, with no dependencies. `registrar-namecheap` and `ebay-client` use it.
+
+```ts
+import { attribute, childElement, childElements, parseXml, XmlParseError } from "@formless63/provider-http/xml";
+
+const root = parseXml('<list><item id="1">Tea &amp; milk</item></list>', { maxBytes: 100_000 });
+for (const item of childElements(root, "item")) console.log(attribute(item, "id"), item.text);
+```
+
+`parseXml` returns the root element: `name`, `attributes`, `children` and `text` (its direct text, decoded,
+not trimmed). It reads elements, attributes, text, CDATA and self-closing tags, and skips comments and
+processing instructions. `childElement`, `childElements` and `attribute` match names without regard to case.
+`decodeEntities` decodes one piece of text on its own.
+
+- **No DTDs or custom entities.** `<!DOCTYPE>`, `<!ENTITY>` and other declarations are refused. Only the five
+  predefined entities and numeric character references are decoded, so nothing is fetched or expanded.
+- **Bounded.** `maxBytes` (default 1,000,000, compared with the string's length in UTF-16 code units) and
+  `maxDepth` (default 64). Bound the response where you read it too.
+- **Errors.** Malformed or refused input throws `XmlParseError`; it is not a `ProviderError`. Its message can
+  quote names from the document, so pass it through `safeProviderText` before logging it.
+- **Not handled:** namespaces (names are kept as written), validation, DTDs, and writing XML.
+

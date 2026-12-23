@@ -1,6 +1,6 @@
 {
   "name": "@formless63/resale-economics",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Exact landed costs, cost allocation, fees, pricing scenarios and realized profit for resale.",
   "keywords": [
     "resale",
@@ -40,5 +40,8 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "dependencies": {
+    "@formless63/exact-decimal": "workspace:^"
   }
 }

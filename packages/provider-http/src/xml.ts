@@ -1,5 +1,5 @@
 /**
- * A small, dependency-free XML reader sufficient for Namecheap API answers.
+ * A small, dependency-free XML reader sufficient for API answers.
  *
  * Supports elements, attributes (double- or single-quoted), text, CDATA,
  * self-closing tags, the XML declaration and other processing instructions
@@ -38,7 +38,7 @@ const PREDEFINED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '
 export function decodeEntities(value: string): string {
   return value.replace(/&([^;&\s]{0,12});?/g, (match, body: string) => {
     if (!match.endsWith(";")) throw new XmlParseError("unterminated entity reference");
-    if (body in PREDEFINED) return PREDEFINED[body]!;
+    if (Object.hasOwn(PREDEFINED, body)) return PREDEFINED[body]!;
     let code: number;
     if (/^#x[0-9a-fA-F]{1,6}$/.test(body)) code = Number.parseInt(body.slice(2), 16);
     else if (/^#\d{1,7}$/.test(body)) code = Number.parseInt(body.slice(1), 10);

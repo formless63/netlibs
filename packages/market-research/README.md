@@ -12,8 +12,8 @@ market. Experimental: the formats are versioned, but this is 0.x.
   explain the rest.
 - **Summaries** give exact medians and ranges per kind of evidence and currency.
 
-Pure TypeScript with `zod` as its only dependency. No database, network, model API or clock: you pass
-`createdAt`, and you store packets and results. Node 22+ and Bun (hashing uses `node:crypto`).
+Pure TypeScript; the only dependencies are `zod` and `@formless63/exact-decimal`. No database, network, model
+API or clock: you pass `createdAt`, and you store packets and results. Node 22+ and Bun (hashing uses `node:crypto`).
 
 ```ts
 import {
@@ -125,7 +125,7 @@ evidence, a match rating with reasons and differences, and `included` with an `e
 
 ### Exact arithmetic
 
-Money is `bigint` with a scale inside, never a float, so values beyond 2^53 stay exact. A median of an even
+Money is `bigint` with a scale inside (`@formless63/exact-decimal`), never a float, so values beyond 2^53 stay exact. A median of an even
 count is the exact midpoint of the middle two: it needs at most one more decimal place, so it is never rounded
 (`10.01` and `10.02` give `10.015`; `10.00` and `30.00` give `20.00`). A per-unit price keeps
 `max(places in the price, 2) + 6` decimal places at most: it is exact when it terminates within that

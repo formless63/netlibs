@@ -47,7 +47,7 @@
     "@formless63/viewer-core": "workspace:*",
     "@google/model-viewer": "4.4.0",
     "online-3d-viewer": "0.18.0",
-    "three": "0.187.0"
+    "three": "^0.183.0"
   },
   "peerDependencies": {
     "react": "^19.0.0"

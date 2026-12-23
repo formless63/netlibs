@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+
 import { act } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -73,7 +76,7 @@ vi.mock('online-3d-viewer', () => {
   return { RGBAColor, RGBColor, EmbeddedViewer };
 });
 const modelViewer = vi.hoisted(() => ({ ModelViewerElement: {} as Record<string, unknown> }));
-vi.mock('@google/model-viewer', () => modelViewer);
+vi.mock('@google/model-viewer/dist/model-viewer.js', () => modelViewer);
 
 const { configureGltf, GltfViewer, gltfDefinition, meshDefinition, MeshViewer } =
   await import('../src/index.ts');
@@ -187,4 +190,12 @@ it('sniffs only self-identifying formats', () => {
   expect(meshDefinition.sniff!(fixture('tetra-ascii.stl'))).toBe(true);
   expect(meshDefinition.sniff!(fixture('tetra-binary.stl'))).toBe(false);
   expect(meshDefinition.sniff!(fixture('sample.md'))).toBe(false);
+});
+
+it('declares the three range model-viewer asks for', () => {
+  const read = (path: string | URL) => JSON.parse(readFileSync(path, 'utf8'));
+  const own = read('packages/viewer-model/package.json');
+  const resolve = createRequire(`${process.cwd()}/packages/viewer-model/package.json`).resolve;
+  const engine = read(resolve('@google/model-viewer/package.json'));
+  expect(own.dependencies.three).toBe(engine.peerDependencies.three);
 });
