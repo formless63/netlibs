@@ -85,7 +85,7 @@ function isPrivateV6(value: bigint): boolean {
  * already turns odd IPv4 spellings (`127.1`, `0x7f000001`) into dotted form.
  *
  * Names are not resolved. A public name that resolves to a private address
- * passes; block that with an egress policy or a checking resolver.
+ * passes; `isPublicHost` also checks where a name points.
  */
 export function isPrivateHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
@@ -98,6 +98,12 @@ export function isPrivateHost(hostname: string): boolean {
   return (
     !host.includes('.') || /(^|\.)(localhost|local|internal|home\.arpa)$/.test(host)
   );
+}
+
+/** Whether a host is an IP address (IPv6 with or without brackets) rather than a name. */
+export function isAddressLiteral(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, '');
+  return ipv4Value(host) !== null || ipv6Value(host) !== null;
 }
 
 export function isLoopbackHost(hostname: string): boolean {
@@ -113,11 +119,14 @@ export interface BaseUrlOptions {
   allowLoopbackHttp?: boolean;
   /** Permit `http:` to other hosts whose transport is already encrypted. */
   allowHttpHost?: (hostname: string) => boolean;
+  /** Permit a query string, for APIs that need a fixed parameter on every request. */
+  allowBaseUrlQuery?: boolean;
 }
 
 /**
  * Validates and normalizes an API base URL: https only (see options), no
- * embedded credentials, no query or fragment, no trailing slash.
+ * embedded credentials, no query (see options) or fragment, no trailing slash
+ * on the path.
  */
 export function normalizeBaseUrl(input: string, options: BaseUrlOptions): string {
   const fail = (message: string): never => {
@@ -134,11 +143,15 @@ export function normalizeBaseUrl(input: string, options: BaseUrlOptions): string
     return fail('is not an absolute URL');
   }
   if (url.username !== '' || url.password !== '') fail('must not carry credentials');
-  if (url.search !== '' || url.hash !== '') fail('must not carry a query string or fragment');
+  if (options.allowBaseUrlQuery === true) {
+    if (url.hash !== '') fail('must not carry a fragment');
+  } else if (url.search !== '' || url.hash !== '') {
+    fail('must not carry a query string or fragment');
+  }
   const httpAllowed =
     url.protocol === 'http:' &&
     ((options.allowLoopbackHttp === true && isLoopbackHost(url.hostname)) ||
       options.allowHttpHost?.(url.hostname) === true);
   if (url.protocol !== 'https:' && !httpAllowed) fail(`must use https, not ${url.protocol}`);
-  return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
+  return `${url.origin}${url.pathname.replace(/\/+$/, '')}${url.search}`;
 }
