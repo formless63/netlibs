@@ -112,7 +112,7 @@ an order is harmless; missing one is not). eBay's date range is inclusive, so th
 
 Amounts are `EbayMoney`: `{ value, currency, convertedFrom }`, `value` being the decimal string eBay sent (`"0.10"`
 stays `"0.10"`), never a float. A number where eBay documents a string fails validation. `convertedFrom` keeps the
-pre-conversion amount when eBay converted it.
+pre-conversion amount when eBay converted it. Sums and quotients use `@formless63/exact-decimal`.
 
 The three kinds of price stay apart:
 

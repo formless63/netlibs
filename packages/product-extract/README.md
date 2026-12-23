@@ -143,6 +143,7 @@ replaces the built-in one; `{ includeDefaults: false }` uses only yours.
 
 - **Money is exact.** Amounts are decimal strings as stated (`"12.50"` stays `"12.50"`). JSON
   is parsed by this package so numbers never pass through a float. Negative amounts are refused.
+  Comparisons and exponents are handled by `@formless63/exact-decimal`.
 - **Currencies are never guessed.** An amount keeps the currency its own source stated: an ISO
   4217 code the runtime knows (`Intl.supportedValuesOf('currency')`), or a symbol that names one
   currency (`€`, `£`, `₹` …). `$`, `¥` and `kr` give null, and so do three capital letters that

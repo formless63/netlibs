@@ -136,8 +136,9 @@
     },
     "packages/ebay-client": {
       "name": "@formless63/ebay-client",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
+        "@formless63/exact-decimal": "workspace:^",
         "@formless63/provider-http": "workspace:^",
         "zod": "^4.6.0",
       },
@@ -229,6 +230,10 @@
         "react-dom": "^19.0.0",
       },
     },
+    "packages/exact-decimal": {
+      "name": "@formless63/exact-decimal",
+      "version": "0.1.0",
+    },
     "packages/fax": {
       "name": "@formless63/fax",
       "version": "0.1.1",
@@ -277,8 +282,9 @@
     },
     "packages/market-research": {
       "name": "@formless63/market-research",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
+        "@formless63/exact-decimal": "workspace:^",
         "zod": "^4.6.0",
       },
     },
@@ -304,8 +310,9 @@
     },
     "packages/product-extract": {
       "name": "@formless63/product-extract",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
+        "@formless63/exact-decimal": "workspace:^",
         "css-select": "7.0.0",
         "domhandler": "6.0.1",
         "htmlparser2": "12.0.0",
@@ -363,7 +370,10 @@
     },
     "packages/resale-economics": {
       "name": "@formless63/resale-economics",
-      "version": "0.1.0",
+      "version": "0.1.1",
+      "dependencies": {
+        "@formless63/exact-decimal": "workspace:^",
+      },
     },
     "packages/s3-storage": {
       "name": "@formless63/s3-storage",
@@ -672,6 +682,8 @@
     "@formless63/editor-react": ["@formless63/editor-react@workspace:packages/editor-react"],
 
     "@formless63/editor-renderer": ["@formless63/editor-renderer@workspace:packages/editor-renderer"],
+
+    "@formless63/exact-decimal": ["@formless63/exact-decimal@workspace:packages/exact-decimal"],
 
     "@formless63/fax": ["@formless63/fax@workspace:packages/fax"],
 

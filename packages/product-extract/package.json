@@ -1,6 +1,6 @@
 {
   "name": "@formless63/product-extract",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Extract normalized product, variant and offer data from storefront HTML and catalog JSON, without network access.",
   "keywords": [
     "product",
@@ -39,6 +39,7 @@
     "./package.json": "./package.json"
   },
   "dependencies": {
+    "@formless63/exact-decimal": "workspace:^",
     "css-select": "7.0.0",
     "domhandler": "6.0.1",
     "htmlparser2": "12.0.0"

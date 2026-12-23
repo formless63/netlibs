@@ -13,6 +13,8 @@
  * Anything else (a number, `"1e3"`, too many decimals, a negative where none
  * is allowed) is an {@link Issue} and makes the whole result `invalid`.
  */
+import { CURRENCY_CODE_PATTERN } from '@formless63/exact-decimal';
+
 import { MAX_DECIMAL_LENGTH, ROUNDING_MODES, parseDecimal, rescaleExact, type Decimal, type RoundingMode } from './decimal.ts';
 
 export type { RoundingMode } from './decimal.ts';
@@ -75,7 +77,6 @@ export class ResaleEconomicsError extends Error {
   }
 }
 
-const CURRENCY_CODE = /^[A-Z]{3}$/;
 const DIGITS = /^\d+$/;
 
 export interface MoneyOptions {
@@ -106,7 +107,7 @@ export class Reader {
   /** Reads `currency` and `rounding`, which every calculator needs. */
   context(currency: unknown, rounding: unknown): void {
     const c = currency as Partial<Currency> | null | undefined;
-    if (typeof c !== 'object' || c === null || typeof c.code !== 'string' || !CURRENCY_CODE.test(c.code)) {
+    if (typeof c !== 'object' || c === null || typeof c.code !== 'string' || !CURRENCY_CODE_PATTERN.test(c.code)) {
       this.issue('currency.code', 'out_of_range', 'expected three upper-case letters');
     } else this.currencyCode = c.code;
     const exponent = c?.exponent;
