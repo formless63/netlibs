@@ -300,6 +300,14 @@
         "zod": "^4.6.0",
       },
     },
+    "packages/openpost-client": {
+      "name": "@formless63/openpost-client",
+      "version": "0.1.0",
+      "dependencies": {
+        "@formless63/provider-http": "workspace:^",
+        "zod": "^4.6.0",
+      },
+    },
     "packages/pangolin-client": {
       "name": "@formless63/pangolin-client",
       "version": "0.2.1",
@@ -704,6 +712,8 @@
     "@formless63/messy-table": ["@formless63/messy-table@workspace:packages/messy-table"],
 
     "@formless63/ntfy-sender": ["@formless63/ntfy-sender@workspace:packages/ntfy-sender"],
+
+    "@formless63/openpost-client": ["@formless63/openpost-client@workspace:packages/openpost-client"],
 
     "@formless63/pangolin-client": ["@formless63/pangolin-client@workspace:packages/pangolin-client"],
 
