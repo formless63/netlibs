@@ -166,6 +166,48 @@ describe('writes', () => {
     expect(await caught(setup([bad(409, 'exists', 200)]).client.createRule('1', rule))).toMatchObject({ kind: 'invalid_request' });
     expect(await caught(setup([env(null)]).client.createRule('1', rule))).toMatchObject({ kind: 'invalid_response', retryable: false });
   });
+  it('updates a resource with POST, sending only the fields given', async () => {
+    const { client, calls, path } = setup([env({ resourceId: 10, name: 'new', sso: true }), env({ resourceId: 10 })]);
+    expect(await client.updateResource('10', { name: 'new', sso: true, extra: 'dropped' } as never)).toMatchObject({ name: 'new', sso: true });
+    await client.updateResource('10', { domainId: 'd', subdomain: null, applyRules: false });
+    expect(calls.map(({ init }, i) => `${init.method} ${path(i)}`)).toEqual(['POST /v1/resource/10', 'POST /v1/resource/10']);
+    expect(calls.map(({ init }) => JSON.parse(init.body!))).toEqual([{ name: 'new', sso: true }, { domainId: 'd', subdomain: null, applyRules: false }]);
+  });
+  it('refuses an empty update, or half a domain move, without sending', async () => {
+    const { client, calls } = setup([]);
+    for (const input of [{}, { domainId: 'd' }, { subdomain: 'app' }]) {
+      expect((await caught(client.updateResource('10', input))).kind).toBe('invalid_input');
+    }
+    expect(calls).toHaveLength(0);
+  });
+  it('reports a refused update', async () => {
+    expect(await caught(setup([bad(409, 'exists')]).client.updateResource('10', { niceId: 'taken' }))).toMatchObject({ kind: 'invalid_request', operation: 'resources.update' });
+  });
+  it('lists the roles of a resource', async () => {
+    const skipped: unknown[] = [];
+    const { client, path, query } = setup([env({ roles: [{ roleId: 1, name: 'Admin', description: null, isAdmin: 1 }, { roleId: '2', name: 'Member' }, 'garbage'] })], { onSkipped: (s: unknown) => skipped.push(s) });
+    expect(await client.listResourceRoles('10')).toEqual([
+      { roleId: 1, name: 'Admin', description: null, isAdmin: true },
+      { roleId: 2, name: 'Member', description: null, isAdmin: false }
+    ]);
+    expect([path(0), query(0)]).toEqual(['/v1/resource/10/roles', {}]);
+    expect(skipped).toEqual([{ operation: 'resources.roles.list', index: 2 }]);
+    expect((await caught(setup([env({})]).client.listResourceRoles('10'))).kind).toBe('invalid_response');
+  });
+  it('replaces the roles of a resource, including with none', async () => {
+    const created: Reply = { status: 201, body: { data: {}, success: true, error: false, message: '', status: 201 } };
+    const { client, calls, path } = setup([created, created]);
+    await client.setResourceRoles('10', [2, '3']);
+    await client.setResourceRoles('10', []);
+    expect([calls[0]!.init.method, path(0)]).toEqual(['POST', '/v1/resource/10/roles']);
+    expect(calls.map(({ init }) => JSON.parse(init.body!))).toEqual([{ roleIds: [2, 3] }, { roleIds: [] }]);
+  });
+  it('refuses bad role ids without sending, and reports a refused role change', async () => {
+    const { client, calls } = setup([]);
+    for (const id of ['', 'x', 0, -1, 1.5]) expect((await caught(client.setResourceRoles('10', [id]))).kind).toBe('invalid_input');
+    expect(calls).toHaveLength(0);
+    expect((await caught(setup([bad(400, 'Admin role cannot be assigned')]).client.setResourceRoles('10', [1]))).kind).toBe('invalid_request');
+  });
   it('never deletes', () => {
     expect(Object.keys(setup([]).client).filter((name) => /delete|remove/i.test(name))).toEqual([]);
   });
