@@ -102,6 +102,9 @@
       "@formless63/smtp-email": [
         "./packages/smtp-email/src/index.ts"
       ],
+      "@formless63/ntfy-sender": [
+        "./packages/ntfy-sender/src/index.ts"
+      ],
       "@formless63/invoice-ninja-client": [
         "./packages/invoice-ninja-client/src/index.ts"
       ],
@@ -122,6 +125,7 @@
     "packages/product-extract/test",
     "packages/ebay-client/test",
     "packages/smtp-email/test",
+    "packages/ntfy-sender/test",
     "packages/s3-storage/test",
     "packages/cloudflare-dns/test",
     "packages/dns-plan/test",
