@@ -30,6 +30,10 @@ const body = result.json();
 error answer that is too large resolves with its status and an empty `text`. Redirects are refused unless
 you pass `redirects`.
 
+**Changed in 0.2.2:** a `path` that would change the host, such as `.example.net` or `@example.net` after a base
+URL without a path, is refused as `invalid_input` before anything is sent. Earlier versions sent the request,
+with its credentials, to that host.
+
 Also exported: `normalizeBaseUrl`, `isPrivateHost` (address literals outside public unicast, and local names; it does not resolve DNS),
 `isPublicHost` (resolves the name too), `isLoopbackHost`, `isAddressLiteral`,
 `parseRetryAfter`, `safeProviderText`, `readBounded`, `sleep`.

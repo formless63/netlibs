@@ -1,6 +1,6 @@
 {
   "name": "@formless63/provider-http",
-  "version": "0.3.0",
+  "version": "0.2.2",
   "description": "Safe HTTP plumbing for API clients: URL and DNS guards, guarded redirects, bounded reads, sanitized errors, rate budgets, request pacing and response policy.",
   "keywords": [
     "http",
