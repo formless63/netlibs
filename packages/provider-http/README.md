@@ -220,3 +220,28 @@ What it does not do, on purpose: wait or retry for you, rotate credentials, addr
 evade challenges, or recover from access denial without an operator. It does not read `robots.txt`: that is
 a crawler's concern (fetching, caching and matching rules per user agent) and belongs in a crawler library.
 Check it, or any other access rule, before `claimRequest`.
+
+## XML (`/xml`)
+
+A small XML reader for API answers, with no dependencies. `registrar-namecheap` and `ebay-client` use it.
+
+```ts
+import { attribute, childElement, childElements, parseXml, XmlParseError } from "@formless63/provider-http/xml";
+
+const root = parseXml('<list><item id="1">Tea &amp; milk</item></list>', { maxBytes: 100_000 });
+for (const item of childElements(root, "item")) console.log(attribute(item, "id"), item.text);
+```
+
+`parseXml` returns the root element: `name`, `attributes`, `children` and `text` (its direct text, decoded,
+not trimmed). It reads elements, attributes, text, CDATA and self-closing tags, and skips comments and
+processing instructions. `childElement`, `childElements` and `attribute` match names without regard to case.
+`decodeEntities` decodes one piece of text on its own.
+
+- **No DTDs or custom entities.** `<!DOCTYPE>`, `<!ENTITY>` and other declarations are refused. Only the five
+  predefined entities and numeric character references are decoded, so nothing is fetched or expanded.
+- **Bounded.** `maxBytes` (default 1,000,000, compared with the string's length in UTF-16 code units) and
+  `maxDepth` (default 64). Bound the response where you read it too.
+- **Errors.** Malformed or refused input throws `XmlParseError`; it is not a `ProviderError`. Its message can
+  quote names from the document, so pass it through `safeProviderText` before logging it.
+- **Not handled:** namespaces (names are kept as written), validation, DTDs, and writing XML.
+

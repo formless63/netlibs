@@ -18,6 +18,9 @@
       "@formless63/provider-http/node": [
         "./packages/provider-http/src/node.ts"
       ],
+      "@formless63/provider-http/xml": [
+        "./packages/provider-http/src/xml.ts"
+      ],
       "@formless63/domain-intel": [
         "./packages/domain-intel/src/index.ts"
       ],

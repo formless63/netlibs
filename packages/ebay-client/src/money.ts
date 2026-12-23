@@ -2,7 +2,7 @@ import { CURRENCY_CODE_PATTERN, formatUnits } from '@formless63/exact-decimal';
 import { z } from 'zod';
 
 import { DECIMAL, absDecimal, divideExact, scaleOf, sumDecimals } from './decimal.ts';
-import { attribute, type XmlElement } from './xml.ts';
+import { attribute, type XmlElement } from '@formless63/provider-http/xml';
 
 /** An amount exactly as eBay reported it: a decimal string, never a float, and its ISO 4217 currency. */
 export interface EbayAmount {

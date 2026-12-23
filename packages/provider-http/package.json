@@ -43,6 +43,10 @@
       "types": "./dist/node.d.ts",
       "default": "./dist/node.js"
     },
+    "./xml": {
+      "types": "./dist/xml.d.ts",
+      "default": "./dist/xml.js"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {

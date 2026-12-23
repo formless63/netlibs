@@ -191,7 +191,7 @@ The code this package was extracted from used a general eBay SDK for transport. 
 - What is used is small: three OAuth grants (one form POST), five REST GETs and one Trading XML call.
 
 provider-http supplies the timeout, size limit, redirect refusal, sanitized errors and rate budget. The Trading
-answer is read with a small private XML reader that refuses DOCTYPE and entity declarations.
+answer is read with its XML reader (`@formless63/provider-http/xml`), which refuses DOCTYPE and entity declarations.
 
 ## Verification
 
